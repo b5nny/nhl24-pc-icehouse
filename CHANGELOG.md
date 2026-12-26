@@ -2,6 +2,14 @@
 
 What changed in each version, for players.
 
+## Not released yet
+
+- Multiplayer: one Play button. Save a player name once; after that Play NHL 24 signs in by itself, with your own engine, saves and settings.
+- When the server is off, or your game has roster edits or a mod package, the game starts offline and the launcher says why.
+- The Multiplayer tab shows whether the server is online, and has a switch to always start offline.
+- Make a report is on the Multiplayer tab too, with the first steps in the game.
+- The engine from the first online test launcher is updated by itself.
+
 ## 0.1.1
 
 - Fixed: NHL 24 could close with an error while a match was loading.

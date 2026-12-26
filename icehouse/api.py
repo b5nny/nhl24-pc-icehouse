@@ -84,6 +84,8 @@ class Api:
         self._newest = None              # nhl24pc's newest release
         self._pc = {}
         self._closed = threading.Event()
+        self._signed = None              # {"on", "why"} of the game that runs: does it play online, and if not, why
+        self._up = None                  # whether the online server answered last time; None: not asked yet
         self._played = None              # the name of the engine that the last Play started
         self._packages = (None, None, [])     # when we looked for mod packages, for which pick, and what was there
         self._offered = None             # the package that the page asked about
@@ -215,7 +217,8 @@ class Api:
             "games": self._games(prefs), "priority": self._priority(prefs), "found": self._tools.found(),
             "diag": bool(prefs["diag"]), "auto_rosters": bool(prefs["auto_rosters"]), "auto_ratings": bool(prefs["auto_ratings"]),
             "backup": bool(prefs["backup"]), "hide": bool(prefs["hide"]), "stable": bool(prefs["stable"]),
-            "backups": backups, "online": {**online.status(self._root), "edited": self._edited()},
+            "backups": backups, "online": {**online.status(self._root), "edited": self._edited(), "up": self._up, "off": bool(prefs["online_off"]),
+                                           "one": online.one_play(self._root, engine), "now": self._signed if mine else None},
             "mod": self._mod_state(have, engine, prefs),
             "tools": self._tools_state(have), "pc": {**self._pc, "free": pc.free_gb(game)}}
 
@@ -244,6 +247,8 @@ class Api:
 
     def _own_update(self):
         """The version of a newer launcher; only the packed one can update itself."""
+        if online.private(self._root):
+            return None
         new = self._own and self._own["version"]
         return new if new and update.packed() and update.number(new) > update.number(__version__) else None
 
@@ -505,11 +510,31 @@ class Api:
             left = [e for e in config.load(self._root).get("engines") or [] if e.get("exe") != gone["exe"]]
             config.update(self._root, engines=left, engine=None)
 
-    # ---- online play (its own engine; the chosen engine stays as it is)
+    # ---- online play
+    def _online(self, engine):
+        """(whether the game signs in this time, why not). Play never waits for an answer from the player because of this."""
+        if not online.one_play(self._root, engine) or config.load(self._root)["online_off"]:
+            return False, None
+        if not online.status(self._root)["name"]:
+            return False, None
+        if self._edited():
+            return False, "your game has roster edits"
+        if mods.inside(self._mod_root()):
+            return False, "your game has a mod package in it"
+        self._up = online.reach(self._root)
+        if config.load(self._root)["online_always"]:
+            return True, None
+        return (True, None) if self._up else (False, "the server does not answer")
+
     @_answer
     def online_name(self, name):
         self._free()
         online.set_name(self._root, name)
+
+    @_answer
+    def online_look(self):
+        """Ask the server whether it is there. The page does this while the Multiplayer tab is open."""
+        self._up = online.reach(self._root)
 
     def _edited(self):
         """The game has roster edits of the launcher's. Only the roster tools know; what they said last is kept."""
@@ -666,6 +691,10 @@ class Api:
                 ask.append(f"This engine has no user folder of its own. Your saves go to {user}, which other PS4 games use too.")
             if self._tools.unsaved():
                 ask.append(f"You have {_edits(self._tools.unsaved())} not in the game yet. They are lost when the game starts.")
+            if online_play and not yes:
+                self._up = online.reach(self._root)
+                if not self._up:
+                    ask.append("The server does not answer. It may be off, or your internet or firewall blocks it.")
             if online_play and self._edited():
                 ask.append("Your game has roster edits. Online play is only tested with the game's own roster, and both players need the same one. "
                            "Put back the game's roster on the Roster tab first.")
@@ -681,8 +710,12 @@ class Api:
             can = self._nvidia(engine, prefs) if settings else None
             if can and config.read_engine(settings)["dlss5"]:         # the folder may have moved since it was turned on
                 config.write_engine(settings, "dlss5_file", dlss5.file(self._root, prefs["dlss5_own"]) or "")
-            self._played = engine["name"]
-            self._game.start(engines.command(engine, self._eboot()), engines.environment(engine, config.load(self._root)),
+            patch, on, why = None, online_play, None
+            if not online_play:
+                on, why = self._online(engine)
+                patch = online.session(self._root, engine) if on else online.offline(self._root, engine)
+            self._played, self._signed = engine["name"], {"on": on, "why": why}
+            self._game.start(engines.command(engine, self._eboot(), patch), engines.environment(engine, config.load(self._root)),
                              self._priority(config.load(self._root)))
         if config.load(self._root)["hide"] and self._window:
             self._window.hide()
@@ -690,6 +723,7 @@ class Api:
     def _ended(self, seconds, code):
         try:
             launch.remember(self._root, seconds, code, self._played)
+            online.back(self._root)
         finally:
             if self._window and not self._closed.is_set():
                 self._window.show()

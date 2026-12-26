@@ -8,7 +8,7 @@ import time
 PREFS = "icehouse.json"
 BUSY_WAIT = 1.0                     # seconds to wait for a file that an antivirus holds for a moment
 DEFAULTS = {"backup": True, "hide": False, "stable": False, "diag": False, "auto_rosters": False, "auto_ratings": False,
-            "dlss5_own": False}
+            "dlss5_own": False, "online_off": False, "online_always": False}      # online_always, for tests: sign in without asking the server first
 PRIORITIES = ("normal", "higher", "high")
 _lock = threading.RLock()
 
