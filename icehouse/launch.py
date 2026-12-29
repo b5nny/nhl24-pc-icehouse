@@ -10,7 +10,7 @@ from . import config, engines
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 LOG, LOG_PREVIOUS = "last-run.log", "previous-run.log"
 PRIORITY = {"higher": 0x8000, "high": 0x80}      # Windows' ABOVE_NORMAL and HIGH priority classes
-RUNS, CRASHES = 30, 5                            # runs on the list, and logs kept of runs that ended with an error
+RUNS, CRASHES, KEPT = 30, 5, 6                   # runs on the list, logs kept of runs that ended with an error, and logs kept of any run
 
 
 def processes():
@@ -76,6 +76,7 @@ class Game:
         os.makedirs(logs, exist_ok=True)
         log = os.path.join(logs, LOG)
         if os.path.exists(log):
+            keep_run_log(logs, log)
             shutil.move(log, os.path.join(logs, LOG_PREVIOUS))
         with open(log, "wb") as out:
             self.process = subprocess.Popen(command, cwd=os.path.dirname(command[0]), stdin=subprocess.DEVNULL, stdout=out,
@@ -88,6 +89,17 @@ class Game:
         code = process.wait()
         self._seen = (0.0, False)
         self.on_end(int(time.time() - started), code)
+
+
+def keep_run_log(logs, log):
+    """A copy of the run that is about to be replaced, so an odd ending is not lost (the last KEPT are kept)."""
+    try:
+        name = time.strftime("run-%Y%m%d-%H%M%S.log", time.localtime(os.path.getmtime(log)))
+        shutil.copy2(log, os.path.join(logs, name))
+        for old in sorted(n for n in os.listdir(logs) if n.startswith("run-") and n.endswith(".log"))[:-KEPT]:
+            os.remove(os.path.join(logs, old))
+    except OSError:
+        pass
 
 
 def remember(root, seconds, code, engine=None):

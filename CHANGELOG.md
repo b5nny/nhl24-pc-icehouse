@@ -9,6 +9,7 @@ What changed in each version, for players.
 - The Multiplayer tab shows whether the server is online, and has a switch to always start offline.
 - Make a report is on the Multiplayer tab too, with the first steps in the game.
 - The engine from the first online test launcher is updated by itself.
+- The logs of the last six runs before the newest one are kept, so a run with a problem can still be looked at later.
 
 ## 0.1.1
 
