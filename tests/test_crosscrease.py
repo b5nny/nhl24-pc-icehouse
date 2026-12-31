@@ -99,6 +99,19 @@ def test_the_friends_page_opens_with_the_server(launcher, identity, monkeypatch)
     assert launcher.state()["friends"]["id"] is False
 
 
+def test_the_list_of_all_players_only_looks(identity):
+    said = []
+
+    def service(url, body, most=0):
+        said.append((json.loads(body["payload"]), most))
+        return 200, {"online": [], "players": [], "registered": 2, "linked": [{"game": "nhl17", "name": "A"}]}
+    status, got = crosscrease.ask(identity, "players", {"offset": 50, "launcher": True, "games": {}}, transport=service)
+    assert status == 200 and got == {"online": [], "players": [], "registered": 2}
+    data, most = said[0]
+    data.pop("rid")
+    assert data == {"op": "players", "offset": 50} and most > 1 << 20
+
+
 def test_their_live_matches():
     says = {"games": [
         {"game": "nhl20", "live": [{"id": "5", "mode": "Online Versus", "state": "playing", "startedAt": "2020-01-01T00:00:00Z",

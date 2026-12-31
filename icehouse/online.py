@@ -148,6 +148,8 @@ def news(root):
         said["crosscrease"] = True
     if data.get("live") is True:                           # it has a list of the matches that are played now
         said["live"] = True
+    if data.get("own_rosters") is True:                    # the game takes the server's roster, whatever the player's own one is
+        said["own_rosters"] = True
     if data.get("accounts") is True:
         said["accounts"] = {"needed": data.get("account_needed") is True}     # whether nobody plays without one
     return said

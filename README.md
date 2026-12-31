@@ -37,6 +37,7 @@ More in [QUICKSTART](QUICKSTART.md).
 
 **Rosters, by ICEHOUSE**
 - 🏒 Trades, numbers, ratings, X-Factors and every line, saved into the game and read back to check
+- 🚫 X-Factors off for every player with one switch, and back with one click. New, tried on a copy of the game's files but not in a match yet
 - 🔁 Trades of several players at once, and whole rosters edited in Excel
 - ✅ A check for mistakes before every save, and your own edits stay after a roster update
 - 📈 Player ratings from this week's real NHL games, worked out every Monday if you like
@@ -54,11 +55,11 @@ More in [QUICKSTART](QUICKSTART.md).
 
 **Multiplayer (early test, made by B5nny)**
 - 🌐 Save a player name once. After that **Play NHL 24** signs in by itself, with your own engine, saves and settings
-- 📴 The game starts offline when the server is off, or when your game has roster edits or a mod package the server doesn't allow, and ICEHOUSE says why. A switch always starts it offline
+- 📴 The game starts offline when the server is off, or when your game has roster edits (unless the server gives every player the same roster) or a mod package the server doesn't allow, and ICEHOUSE says why. A switch always starts it offline
 - 🧱 Online play needs nhl24pc, the engine that comes with ICEHOUSE. With another engine the game starts offline
 - 🧩 Online with a mod, such as the Center Ice mod, when the server allows it. You only meet players with the same mod, version and gameplay setting. New, only tried a little
 - 🏒 Switches for Ones Now and World of CHEL: all arenas and players, no tutorials. Off at first and not tested yet. Only in launchers that came with them
-- 🔗 Link your CrossCrease ID for CrossCreaseNet, the friends network. Not usable yet: the button only shows when the server offers it, and CrossCreaseNet doesn't know NHL 24 yet
+- 🔗 Sign in with your CrossCrease ID, with friends and chat on a Friends tab, everyone else who is registered, and live matches on the Multiplayer tab. New: each only shows when the server offers it, and signing in is not tried with a real server yet
 - 📣 The person who runs the server can close online play and leave a message. The launcher shows it, and the game starts offline until it is open again. New, not tried with the real server yet
 
 ## ⚠️ Known issues

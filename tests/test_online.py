@@ -313,6 +313,16 @@ def test_the_settings_for_one_online_game(ready, root, main):
     assert config.read_json(path)["Network"] == {"p2p_port": 5}
 
 
+@pytest.mark.parametrize("own", [True, False])
+def test_roster_edits_do_not_matter_when_the_server_gives_the_roster(ready, root, main, monkeypatch, own):
+    config.update(root, roster_edited=True)
+    monkeypatch.setattr(online, "reach", lambda root: True)
+    monkeypatch.setattr(online, "news", lambda root: {"open": True, "text": "", **({"own_rosters": True} if own else {})})
+    assert ready.play() == {}
+    assert ready._signed == {"on": own, "why": None if own else "your game has roster edits"}
+    wait(lambda: ready.state()["last_run"])
+
+
 @pytest.mark.parametrize("what", ["down", "off", "nameless", "edited", "mod"])
 def test_play_starts_offline_without_asking(ready, root, main, monkeypatch, what):
     config.write_json(os.path.join(main, "icehouse_online.json"), {"enabled": True, "username": "", "server": "192.0.2.9"})

@@ -551,9 +551,9 @@ class Api:
             return False, None
         if not online.status(self._root)["name"]:
             return False, None
-        if self._edited():
-            return False, "your game has roster edits"
         self._ask_server()
+        if self._edits_stop():
+            return False, "your game has roster edits"
         mod = self._mod_online()
         if config.load(self._root)["online_always"] and not mod:
             self._tell(mod)
@@ -672,6 +672,10 @@ class Api:
         if now != before:
             config.update(self._root, roster_edited=now or None)
         return now
+
+    def _edits_stop(self):
+        """Roster edits keep the game offline, unless the server gives every player its own roster."""
+        return self._edited() and not (self._news or {}).get("own_rosters")
 
     def _friends_open(self):
         """The person who runs the server opens CrossCreaseNet for the launchers. Friends and chat themselves never go through that server."""
@@ -827,6 +831,7 @@ class Api:
                 if new["zip"]:
                     path = mods.unzip(path, folder, self._say, self._cancel)
                 mods.install(root, path, self._rosters_out, self._say, self._cancel)
+                self._xfactors_off()
             finally:
                 if new["zip"] and path != new["file"]:
                     os.remove(path)
@@ -876,6 +881,22 @@ class Api:
         n = self._tools.unsaved()
         if n:
             raise ValueError(f"You have {_edits(n)} not in the game yet. Save or drop them first.")
+
+    def _xfactors_off(self):
+        """The player's switch, for the roster that a mod package just brought. The package is in either way."""
+        if not config.load(self._root)["xfactors_off"]:
+            return
+        self._say("Turning X-Factors off", 0, 0)
+        try:
+            self._tools.start(self._mod_root())
+            self._until(lambda: (self._tools.slice("rail") or {}).get("loaded"), 180)
+            with self._tools.hold():
+                self._tools.call("xfactors", [True])
+        except (ValueError, install.Problem) as e:
+            config.update(self._root, xfactors_off=False)
+            raise install.Problem(f"The package is in your game. X-Factors are on, because turning them off did not work: {e}") from e
+        finally:
+            self._stop_tools()
 
     def _rosters_out(self):
         """ICEHOUSE's own "Put back the game's roster", pressed for the player, who has said yes to it."""
@@ -994,7 +1015,7 @@ class Api:
                     ask.append("The server does not answer. It may be off, or your internet or firewall blocks it.")
                 elif self._news and not self._news["open"]:
                     ask.append("Online play is closed for now, so the server lets nobody in." + (f' It says: "{self._news["text"]}"' if self._news["text"] else ""))
-            if online_play and self._edited():
+            if online_play and self._edits_stop():
                 ask.append("Your game has roster edits. Online play is only tested with the game's own roster, and both players need the same one. "
                            "Put back the game's roster on the Roster tab first.")
             mod, refused = self._mod_online() if online_play else None, None
@@ -1094,7 +1115,10 @@ class Api:
                 with self._lock:
                     self._free()
                     held.enter_context(self._tools.hold())
-            return {"result": self._tools.call(name, args)}
+            result = self._tools.call(name, args)
+            if name == "xfactors" or name in ("undo_saves", "ratings_undo"):      # a mod that goes in later gets the same
+                config.update(self._root, xfactors_off=name == "xfactors" and bool(args[0]))
+            return {"result": result}
 
     @_answer
     def sheet_save(self, scope):

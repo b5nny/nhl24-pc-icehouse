@@ -18,7 +18,7 @@ from . import config, home
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 EXE, OODLE = "icehouse-engine.exe", "oo2core_9_win64.dll"
 # These change the game's files, or answer the question that does
-WRITES = {"save", "undo_saves", "answer", "ratings_apply", "ratings_undo", "update_apply", "mine_put_back"}
+WRITES = {"save", "undo_saves", "answer", "ratings_apply", "ratings_undo", "update_apply", "mine_put_back", "xfactors"}
 ANSWER_S = 600
 NO_EXE = "This copy of ICEHOUSE came without the roster tools (icehouse-engine.exe)."
 NO_OODLE = ("NHL 24's roster files are packed with Oodle, a library that ICEHOUSE may not give out. Your own ICEHOUSE roster "

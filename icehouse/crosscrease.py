@@ -16,7 +16,7 @@ from pathlib import Path
 ID_SERVICE = "https://net.crosscrease.com/v1"
 GAME = "nhl24-icehouse"             # our game id there; "nhl24" is kept for a server of CrossCrease's own
 PUBLIC = "https://crosscrease.com/dashboard/api/public/matches?page=0"      # the list on their website; no sign-in, nothing about this PC
-FRIENDS = ("state", "search", "request", "cancel_request", "respond", "remove", "block", "unblock", "send", "challenge_respond")
+FRIENDS = ("state", "search", "players", "request", "cancel_request", "respond", "remove", "block", "unblock", "send", "challenge_respond")
 NO_ID = "Sign in to CrossCreaseNet on this PC first."
 
 
@@ -31,7 +31,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def post(url, body, token=None, ca=None):
+def post(url, body, token=None, ca=None, most=65536):
     """ca: the text of the only certificate to trust; without it, Windows' own."""
     context = ssl.create_default_context(cadata=ca or None)
     if ca:                              # it signs nothing but Ice House servers, and those have no name of their own: they are an address
@@ -52,8 +52,8 @@ def post(url, body, token=None, ca=None):
         return 503, {"error": "The configured HTTPS service did not answer."}
     with response:
         try:
-            data = response.read(65537)
-            if len(data) > 65536:
+            data = response.read(most + 1)
+            if len(data) > most:
                 raise ValueError
             value = json.loads(data)
             if not isinstance(value, dict):
@@ -110,7 +110,12 @@ def ask(identity_file, op, fields=None, transport=post):
     data = {**(fields or {}), "op": op}
     if op == "send":
         data.setdefault("nonce", secrets.token_hex(16))
-    status, answer = transport(ID_SERVICE, _signed(mine, data))
+    if op == "players":                                 # only looking: never says that this launcher is open, nor which games are here
+        data = {"op": op, "offset": data.get("offset", 0)}
+        status, answer = transport(ID_SERVICE, _signed(mine, data), most=1 << 21)       # its first page also names every linked game account
+        answer.pop("linked", None)
+    else:
+        status, answer = transport(ID_SERVICE, _signed(mine, data))
     if op == "send" and status == 503:                  # the same nonce: a message that did arrive is not stored twice
         status, answer = transport(ID_SERVICE, _signed(mine, data))
     if status != 200:

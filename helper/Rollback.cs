@@ -5,6 +5,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Security.Cryptography;
+using System.Text.Json;
 using HarmonyLib;
 using NHL27Kit.Core;
 using NHL27Kit.Launcher.Web;
@@ -98,7 +100,8 @@ static class Rollback
         _run = null;
         if (__exception == null)
         {
-            foreach (var dir in run.Moved)
+            if (KeepNext) KeepRun(run);
+            foreach (var dir in run.Moved.Where(d => Directory.Exists(d + Kept)))
                 try { Directory.Delete(dir + Kept, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             return null;
         }
@@ -119,7 +122,7 @@ static class Rollback
             foreach (var (path, was) in run.Lists)
                 if (was == null) File.Delete(path); else File.WriteAllBytes(path, was);
             foreach (var dir in Directory.Exists(run.Dir) ? Directory.GetDirectories(run.Dir) : Array.Empty<string>())
-                if (!run.Before.Contains(dir) && Path.GetFileName(dir) != "original") Directory.Delete(dir, true);
+                if (!run.Before.Contains(dir) && Path.GetFileName(dir) is not ("original" or "xfactors")) Directory.Delete(dir, true);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -127,6 +130,94 @@ static class Rollback
             return new InvalidOperationException($"{Reason(__exception)} Part of it is in the game now. Press Put back the game's roster before you play.");
         }
         return new InvalidOperationException($"{Reason(__exception)} Nothing in your game was changed.");
+    }
+
+    // ---- one save whose way back is kept on the drive (X-Factors off, XFactors.cs)
+    public static bool KeepNext;
+
+    public sealed class Part
+    {
+        public string Path { get; set; }                     // seen from the folder with the list of saves, so the game can be moved
+        public long Offset { get; set; }
+        public long Length { get; set; }                     // as in Piece
+        public string Bytes { get; set; }                    // the file with what was there; null: there was no file
+        public long NowLength { get; set; }                  // how the save left it
+        public string Now { get; set; }
+    }
+
+    public sealed class Way
+    {
+        public List<Part> Parts { get; set; } = new();
+        public Dictionary<string, bool> Lists { get; set; } = new();     // name: it was there
+        public List<string> Before { get; set; } = new();
+    }
+
+    static string KeptIn(string store) => Path.Combine(store, "xfactors");
+    static string WayFile(string store) => Path.Combine(KeptIn(store), "way.json");
+    public static bool IsKept(string store) => File.Exists(WayFile(store));
+    static string Sum(byte[] b) => Convert.ToHexString(SHA256.HashData(b));
+
+    static void KeepRun(Run run)
+    {
+        string to = KeptIn(run.Dir);
+        if (Directory.Exists(to)) Directory.Delete(to, true);
+        Directory.CreateDirectory(to);
+        var way = new Way { Before = run.Before.Select(Path.GetFileName).ToList() };
+        foreach (var p in run.Pieces)
+        {
+            var part = new Part { Path = Path.GetRelativePath(run.Dir, p.Path), Offset = p.Offset, Length = p.Length, NowLength = File.Exists(p.Path) ? new FileInfo(p.Path).Length : -1 };
+            if (p.Bytes != null) File.WriteAllBytes(Path.Combine(to, part.Bytes = way.Parts.Count + ".bin"), p.Bytes);
+            part.Now = part.NowLength < 0 ? "" : Sum(Bytes(p.Path, p.Offset, p.Length == -1 ? p.Bytes.Length : part.NowLength - p.Offset));
+            way.Parts.Add(part);
+        }
+        foreach (var (path, was) in run.Lists)
+        {
+            way.Lists[Path.GetFileName(path)] = was != null;
+            if (was != null) File.WriteAllBytes(Path.Combine(to, Path.GetFileName(path)), was);
+        }
+        foreach (var dir in run.Moved) Directory.Move(dir + Kept, Path.Combine(to, "dir-" + Path.GetFileName(dir)));
+        File.WriteAllText(WayFile(run.Dir) + ".new", JsonSerializer.Serialize(way));
+        File.Move(WayFile(run.Dir) + ".new", WayFile(run.Dir), true);           // from here on it counts
+    }
+
+    /// <summary>Every byte of that save goes back. Nothing is touched when a file is neither as the save left it nor as it was before.</summary>
+    public static void PutKeptBack(string store)
+    {
+        string from = KeptIn(store);
+        var way = JsonSerializer.Deserialize<Way>(File.ReadAllText(WayFile(store)));
+        string At(Part p) => Path.GetFullPath(Path.Combine(store, p.Path));
+        byte[] Was(Part p) => p.Bytes == null ? null : File.ReadAllBytes(Path.Combine(from, p.Bytes));
+        foreach (var p in way.Parts)
+        {
+            long now = File.Exists(At(p)) ? new FileInfo(At(p)).Length : -1;
+            var was = Was(p);
+            bool Same(long length, string sum) => p.Length == -1 ? now >= p.Offset + was.Length && Sum(Bytes(At(p), p.Offset, was.Length)) == sum
+                : now == length && (now < 0 || Sum(Bytes(At(p), p.Offset, now - p.Offset)) == sum);
+            if (!Same(p.NowLength, p.Now) && !Same(p.Length == -2 ? -1 : p.Length, was == null ? "" : Sum(was)))
+                throw new InvalidOperationException("Something else changed the game's roster files since X-Factors were turned off. Press Put back the game's roster.");
+        }
+        foreach (var p in Enumerable.Reverse(way.Parts))
+        {
+            if (p.Length == -2) { File.Delete(At(p)); continue; }
+            FileLinks.Break(At(p));
+            using var f = new FileStream(At(p), FileMode.Open, FileAccess.Write, FileShare.Read);
+            f.Position = p.Offset;
+            f.Write(Was(p));
+            if (p.Length >= 0) f.SetLength(p.Length);
+            f.Flush(true);
+        }
+        foreach (var dir in Directory.GetDirectories(from, "dir-*"))
+        {
+            string to = Path.Combine(store, Path.GetFileName(dir)[4..]);
+            if (Directory.Exists(to)) Directory.Delete(to, true);
+            Directory.Move(dir, to);
+        }
+        foreach (var (name, there) in way.Lists)
+            if (there) File.Copy(Path.Combine(from, name), Path.Combine(store, name), true); else File.Delete(Path.Combine(store, name));
+        foreach (var dir in Directory.GetDirectories(store))
+            if (!way.Before.Contains(Path.GetFileName(dir), StringComparer.OrdinalIgnoreCase) && Path.GetFileName(dir) is not ("original" or "xfactors")) Directory.Delete(dir, true);
+        File.Delete(WayFile(store));
+        Directory.Delete(from, true);
     }
 
     static string Reason(Exception e) => e.Message.Replace(" Press Put back the game's roster before you play.", "").TrimEnd('.', ' ') + ".";

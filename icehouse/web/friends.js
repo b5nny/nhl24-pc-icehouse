@@ -3,12 +3,12 @@
 function friendsPage({ state, tab, esc, set, card, box, closeBox, say, draw }) {
   const GAMES = { 'nhl24-icehouse': 'NHL 24 (Ice House)' };
   const DOING = { online: 'in the menus', versus: 'in Online Versus', searching: 'looking for a match', match: 'in a match', chel: 'in World of CHEL' };
-  let data = null, wrong = '', peer = null, lines = [], cursor = 0, text = '', nonce = '', query = '', found = null, blocked = null, busy = false, again = false, at = 0, slow = 0;
+  let data = null, wrong = '', peer = null, lines = [], cursor = 0, text = '', nonce = '', query = '', found = null, blocked = null, everyone = null, more = [], pages = 0, asked = 0, looking = false, busy = false, again = false, at = 0, slow = 0;
   const on = () => !!state()?.friends.on;
   const game = (id) => GAMES[id] || (/^nhl\d+$/.test(id || '') ? `NHL ${id.slice(3)}` : id || '');
   const ago = (s) => { const m = Math.max(1, Math.floor((Date.now() / 1000 - s) / 60)); return m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)} h` : `${Math.floor(m / 1440)} d`; };
   const doing = (p) => p.status === 'offline' ? (p.lastSeen ? `Offline, last seen ${ago(p.lastSeen)} ago` : 'Offline') : p.status === 'launcher' ? 'In the launcher' : `${game(p.game)}, ${DOING[p.status] || 'online'}`;
-  const all = () => data ? [...data.friends, ...data.others, ...data.incoming, ...data.outgoing, ...(found || [])] : [];
+  const all = () => data ? [...data.friends, ...data.others, ...data.incoming, ...data.outgoing, ...(found || []), ...(everyone?.online || []), ...more] : [];
   const news = () => data ? data.incoming.length + [...data.friends, ...data.others].reduce((n, p) => n + (p.unread || 0), 0) : 0;
   const mine = (id) => data?.friends.some((p) => p.id === id);
 
@@ -18,8 +18,10 @@ function friendsPage({ state, tab, esc, set, card, box, closeBox, say, draw }) {
     return r || {};
   }
   async function poll(now) {                                 // every second from app.js; it only asks when it is time
-    if (!on() || !state().friends.id) { data = null; return; }
-    const here = tab() === 'friends' && !document.hidden && !state().running, every = Math.max(slow, here ? (peer ? 3000 : 5000) : 60000);
+    if (!on() || !state().friends.id) { data = null; everyone = null; more = []; pages = 0; return; }
+    const here = tab() === 'friends' && !document.hidden && !state().running;
+    if (here && !found && Date.now() - asked >= 30000) players();
+    const every = Math.max(slow, here ? (peer ? 3000 : 5000) : 60000);
     if (busy) { again = again || !!now; return; }
     if (!now && !again && Date.now() - at < every) return;
     busy = true; again = false; at = Date.now();
@@ -35,6 +37,17 @@ function friendsPage({ state, tab, esc, set, card, box, closeBox, say, draw }) {
     }
     if (tab() === 'friends') show(); else draw(true);
   }
+  // Everyone else on CrossCreaseNet: who is online now, and the others by name, 50 more each time the player asks for them.
+  async function players(next) {
+    if (looking) return;
+    looking = true; asked = Date.now();
+    const r = await ask('players', { offset: next ? pages * 50 : 0 });
+    looking = false;
+    if (r.error) { if (next) say(r.error, true); return; }
+    everyone = r;
+    if (next || !pages) { const have = new Set(more.map((p) => p.id)); more = [...more, ...r.players.filter((p) => !have.has(p.id))]; pages++; }
+    if (tab() === 'friends') show();
+  }
   function show() {                                          // keep the newest message in sight, unless the player reads older ones
     const c = document.querySelector('.chat'), low = !c || c.scrollHeight - c.scrollTop - c.clientHeight < 40;
     draw(true);
@@ -43,6 +56,11 @@ function friendsPage({ state, tab, esc, set, card, box, closeBox, say, draw }) {
   async function act(op, fields, done) {
     const r = await ask(op, fields);
     if (r.error) say(r.error, true); else if (done) say(done);
+    if (!r.error && op !== 'send') {                         // the lists of everyone say it too, without asking for them again
+      const is = { request: r.friends ? 'friend' : 'sent', cancel_request: 'none', respond: fields.accept ? 'friend' : 'none', remove: 'none' }[op];
+      for (const p of [...(everyone?.online || []), ...more]) if (is && p.id === fields.peer) p.relation = is;
+      if (op === 'block' && everyone) { everyone.online = everyone.online.filter((p) => p.id !== fields.peer); more = more.filter((p) => p.id !== fields.peer); }
+    }
     if (!r.error && found && op !== 'search') found = (await ask('search', { query })).players || found;
     await poll(true); show();
     return !r.error;
@@ -62,16 +80,24 @@ function friendsPage({ state, tab, esc, set, card, box, closeBox, say, draw }) {
   }
   const row = (p, more = '') => `<div class="who${peer?.id === p.id ? ' on' : ''}"><button class="wn" data-friend="${esc(p.id)}"><i class="dot${p.status === 'offline' ? '' : ' up'}"></i><span><b>${esc(p.name)}</b><small>${esc(doing(p))}</small></span>${p.unread ? `<i class="tag">${p.unread}</i>` : ''}</button>${more}</div>`;
   const b = (what, id, name, cls = 'btn s') => `<button class="${cls}" data-fr="${what}" data-id="${esc(id)}">${name}</button>`;
-  const part = (title, list, more) => list.length ? `<div class="lab">${title}</div>${list.map((p) => row(p, more?.(p))).join('')}` : '';
+  const part = (title, list, buttons) => list.length ? `<div class="lab">${title}</div>${list.map((p) => row(p, buttons?.(p))).join('')}` : '';
   const relation = (p) => p.relation === 'friend' ? '' : p.relation === 'sent' ? b('cancel', p.id, 'Take back') : p.relation === 'received' ? b('yes', p.id, 'Accept') : b('add', p.id, 'Add');
+  function others() {                                        // friends and requests have their own place above
+    if (!everyone) return '';
+    const above = new Set([...data.friends, ...data.incoming, ...data.outgoing].map((p) => p.id)), rest = (l) => l.filter((p) => !above.has(p.id));
+    const now = rest(everyone.online), up = new Set(now.map((p) => p.id)), off = rest(more).filter((p) => !up.has(p.id)).map((p) => ({ status: 'offline', ...p }));
+    const left = everyone.total - pages * 50;
+    return part(`Online now, ${everyone.onlineCount} other${everyone.onlineCount === 1 ? '' : 's'}`, now, relation) + `<div class="lab">All players, ${everyone.registered} registered</div>${off.map((p) => row(p, relation(p))).join('')}`
+      + (left > 0 ? `<div class="foot"><button class="btn s" data-fr="more"${looking ? ' disabled' : ''}>Show ${Math.min(left, 50)} more</button></div>` : '');
+  }
 
   function page() {
     if (!state().friends.id) return `<div class="page"><section class="card soon"><h2>Friends</h2><p>CrossCreaseNet is one friends list for several NHL games. You need a CrossCrease ID on this PC. Make one, or sign in, with the CrossCrease launcher. ICEHOUSE then finds it by itself.</p><button class="btn main" data-link="crosscrease">Get the CrossCrease launcher</button></section></div>`;
     const up = data?.friends.filter((p) => p.status !== 'offline') || [], off = data?.friends.filter((p) => p.status === 'offline') || [];
     const list = !data ? `<p class="pp">${wrong ? '' : 'Getting your friends...'}</p>` : found ? part('Found', found, relation) || '<p class="pp">Nobody has that name.</p>'
       : part('Friend requests', data.incoming, (p) => b('yes', p.id, 'Accept') + b('no', p.id, 'Decline')) + part('Online', up) + part('Offline', off) + part('Other chats', data.others) + part('Waiting for an answer', data.outgoing, (p) => b('cancel', p.id, 'Take back'))
-        || '<p class="pp">No friends yet. Search for a player by name.</p>';
-    const left = card('Friends', esc(data?.self?.name || ''), `${wrong ? `<div class="notice bad" role="status"><span>${esc(wrong)}</span></div>` : ''}<div class="row find"><input id="friendname" type="text" maxlength="32" placeholder="Find a player" aria-label="Find a player" value="${esc(query)}"><button class="btn s" data-fr="find">Search</button>${found ? '<button class="btn s" data-fr="clear">Clear</button>' : ''}</div><div class="scroll">${list}</div>`);
+        || '<p class="pp">No friends yet. Search for a player by name, or add one from the list.</p>';
+    const left = card('Friends', esc(data?.self?.name || ''), `${wrong ? `<div class="notice bad" role="status"><span>${esc(wrong)}</span></div>` : ''}<div class="row find"><input id="friendname" type="text" maxlength="32" placeholder="Find a player" aria-label="Find a player" value="${esc(query)}"><button class="btn s" data-fr="find">Search</button>${found ? '<button class="btn s" data-fr="clear">Clear</button>' : ''}</div><div class="scroll">${list}${data && !found ? others() : ''}</div>`);
     const can = peer && (data?.peer !== peer.id || data.peerCanSend !== false);
     const chat = blocked ? card('Chat', '', `<p class="pp">You blocked ${esc(blocked.name)}.</p><div class="foot">${b('unblock', blocked.id, 'Unblock')}</div>`) : !peer ? card('Chat', '', '<p class="pp">Choose a player to chat with. Messages go straight from your PC to CrossCrease, which deletes them after 7 days. The Ice House server never gets them.</p>')
       : card(esc(peer.name), esc(doing(peer)), `<div class="scroll chat" role="log" aria-label="Messages">${lines.map((m) => `<p class="${m.mine ? 'me' : ''}"><span>${esc(m.text)}</span><small>${new Date(m.time * 1000).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</small></p>`).join('') || '<p class="none">No messages yet.</p>'}</div>
@@ -94,6 +120,7 @@ function friendsPage({ state, tab, esc, set, card, box, closeBox, say, draw }) {
     if (!fr) return;
     if (fr === 'find') return find();
     if (fr === 'clear') { found = null; query = ''; return draw(true); }
+    if (fr === 'more') return players(true);
     if (fr === 'send') return send();
     if (fr === 'add') return act('request', { peer: id }, `${name} gets your friend request`);
     if (fr === 'cancel') return act('cancel_request', { peer: id }, 'The request is taken back');

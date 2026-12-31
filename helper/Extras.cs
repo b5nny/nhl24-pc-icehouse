@@ -43,7 +43,7 @@ readonly struct Edit
     }
 }
 
-sealed class Extras
+sealed partial class Extras
 {
     const BindingFlags Any = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
     const int Full = 40;                                    // the game's limit for one team
@@ -344,8 +344,11 @@ sealed class Extras
             if (await Ask(stop ? "This can break the game" : "Is this right?", lines, ("Go back", "cancel", "plain"), ("Save anyway", "yes", stop ? "danger" : "primary")) != "yes") return;
         }
         var mine = Snapshot();
-        await (Task)Do("SaveToGame");
-        if (Raw.Count == 0 && Tone == "good") Remember(mine);
+        await Under(async () =>
+        {
+            await (Task)Do("SaveToGame");
+            if (Raw.Count == 0 && Tone == "good") Remember(mine);
+        });
     }
 
     public sealed class Kept
@@ -632,7 +635,7 @@ sealed class Extras
     /// <summary>For the page: what is kept, and how much of it the game has lost.</summary>
     public object Slice()
     {
-        if (Db == null) return new { on = Kept_.On, items = Array.Empty<object>(), missing = 0 };
+        if (Db == null) return new { on = Kept_.On, items = Array.Empty<object>(), missing = 0, xoff = XOff };
         if (_mine != null && ReferenceEquals(_seenDb, Db)) return _mine;
         _seenDb = Db;
         var items = Mine.Players.Where(k => ById.ContainsKey(k.Key)).Select(k => new
@@ -640,7 +643,7 @@ sealed class Extras
             id = "player:" + k.Key, code = Code(ById[k.Key].Team), label = $"{k.Value.First} {k.Value.Last}: " + string.Join(", ", (k.Value.Move == null ? Array.Empty<string>()
                 : new[] { k.Value.Move[1] < 0 ? "released" : "traded to " + TeamName(k.Value.Move[1]) }).Concat(k.Value.Values.Keys.Select(Word).Distinct())),
         }).Concat(Mine.Lines.Select(l => new { id = "lines:" + l.Key, code = Code(l.Key), label = TeamName(l.Key) + ": lines" })).ToArray();
-        return _mine = new { on = Kept_.On, items, missing = Raw.Count == 0 && items.Length > 0 ? PutBack(true).Back : 0 };
+        return _mine = new { on = Kept_.On, items, missing = Raw.Count == 0 && items.Length > 0 ? PutBack(true).Back : 0, xoff = XOff };
     }
 
     public bool Stale => _seenDb != null && !ReferenceEquals(_seenDb, Db);

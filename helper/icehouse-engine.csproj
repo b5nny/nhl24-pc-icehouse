@@ -20,6 +20,7 @@
     <Compile Include="Originals.cs" />
     <Compile Include="Rollback.cs" />
     <Compile Include="Ratings.cs" />
+    <Compile Include="XFactors.cs" />
     <PackageReference Include="Lib.Harmony" Version="2.4.1" />
     <ProjectReference Include="companion/NHL24Companion.csproj" />
     <Reference Include="$(IceHouseDir)/NHL 24 Launcher.dll" />

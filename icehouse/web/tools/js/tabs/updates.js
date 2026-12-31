@@ -42,5 +42,9 @@ export default function Updates() {
         ${' '}Put back the game's roster (Roster or Lines) takes everything off again.</p>
       ${mine && mine.missing > 0 && html`<${Button} small disabled=${save && (save.busy || save.edits_count > 0)} onClick=${() => call('mine_put_back')}>Put ${mine.missing} missing ${mine.missing === 1 ? 'edit' : 'edits'} back now<//>`}
     </div><//>
+    <${Card} title="X-Factors" className="up-keep"><div class="card-body small-note">
+      ${mine && html`<${Toggle} on=${!!mine.xoff} disabled=${!!(save && save.busy)} onChange=${(on) => call('xfactors', on)}>X-Factors off for every player<//>`}
+      <p>Offline too. Saved rosters, and Franchise and Be a Pro saves you already started, keep their own. It stays the last step after every update, and one click brings X-Factors back. While it is on, the game starts offline, unless the server gives every player the same roster.</p>
+    </div><//>
   </div>`;
 }

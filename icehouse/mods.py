@@ -331,7 +331,7 @@ def _forget_rosters(root):
         entries = config.read_json(os.path.join(store, "mods.json"))
     except FileNotFoundError:
         entries = []
-    for name in [str(e.get("Id")) for e in entries] + ["original"]:
+    for name in [str(e.get("Id")) for e in entries] + ["original", "xfactors"]:
         if name not in ("", ".", "..") and os.path.basename(name) == name:
             shutil.rmtree(os.path.join(store, name), ignore_errors=True)
     for name in ("mods.json", "leftovers.json"):
