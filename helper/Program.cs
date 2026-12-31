@@ -141,6 +141,7 @@ static class Program
         switch (name)
         {
             case "save": await _extras.Save(a); return null;
+            case "ratings_build": await _extras.Under(() => Theirs(name, a)); return null;      // a week keeps the X-Factors it saw first, for good
             case "update_apply" or "ratings_apply": await _extras.Under(() => _extras.Around(() => Theirs(name, a))); return null;
             case "undo_saves" or "ratings_undo": await _extras.XBackForGood(); var before = Get("_status"); Originals.Undoing = true; try { await Theirs(name, a); } finally { Originals.Undoing = false; } if (!ReferenceEquals(before, Get("_status"))) _extras.Forget(); return null;
             case "trade": return _extras.Trade(a[0].EnumerateArray().Select(s => new Extras.Step(s[0].GetInt32(), s[1].GetInt32(), s[2].ValueKind == JsonValueKind.Number ? s[2].GetInt32() : -1)).ToList());

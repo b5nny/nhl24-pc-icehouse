@@ -37,7 +37,7 @@ More in [QUICKSTART](QUICKSTART.md).
 
 **Rosters, by ICEHOUSE**
 - 🏒 Trades, numbers, ratings, X-Factors and every line, saved into the game and read back to check
-- 🚫 X-Factors off for every player with one switch, and back with one click. New, tried on a copy of the game's files but not in a match yet
+- 🚫 X-Factors off for every player with one switch, and back with one click. New, tried on a copy of the game's files but not in a match yet. Weekly ratings while it is on are not tested yet
 - 🔁 Trades of several players at once, and whole rosters edited in Excel
 - ✅ A check for mistakes before every save, and your own edits stay after a roster update
 - 📈 Player ratings from this week's real NHL games, worked out every Monday if you like

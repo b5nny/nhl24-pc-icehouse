@@ -69,7 +69,7 @@ sealed partial class Extras
             if (has.Count == 0) continue;
             var e = Make(p.GameId);
             foreach (var key in has) e.Values[key] = "0";
-            Settle(p.GameId);
+            e.Label = (string)Do("Describe", e.It);
         }
         if (Raw.Count == 0) throw new InvalidOperationException("No player in this roster has X-Factors.");
         Rollback.KeepNext = true;
