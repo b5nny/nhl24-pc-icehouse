@@ -1,7 +1,8 @@
-"""Ice House launcher adapter for a verified session on a configured server."""
+"""CrossCrease from the launcher: the ID on this PC proves who the player is, and friends and chat go straight to their service."""
+import datetime
 import hashlib
 import hmac
-import ipaddress
+import http.client
 import json
 import os
 import re
@@ -13,6 +14,10 @@ import urllib.request
 from pathlib import Path
 
 ID_SERVICE = "https://net.crosscrease.com/v1"
+GAME = "nhl24-icehouse"             # our game id there; "nhl24" is kept for a server of CrossCrease's own
+PUBLIC = "https://crosscrease.com/dashboard/api/public/matches?page=0"      # the list on their website; no sign-in, nothing about this PC
+FRIENDS = ("state", "search", "request", "cancel_request", "respond", "remove", "block", "unblock", "send", "challenge_respond")
+NO_ID = "Sign in to CrossCreaseNet on this PC first."
 
 
 def identity_file():
@@ -26,8 +31,12 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def post(url, body, token=None, ca_file=None):
-    context = ssl.create_default_context(cafile=str(ca_file) if ca_file else None)
+def post(url, body, token=None, ca=None):
+    """ca: the text of the only certificate to trust; without it, Windows' own."""
+    context = ssl.create_default_context(cadata=ca or None)
+    if ca:                              # it signs nothing but Ice House servers, and those have no name of their own: they are an address
+        context.check_hostname = False
+        context.verify_flags &= ~getattr(ssl, "VERIFY_X509_STRICT", 0)
     opener = urllib.request.build_opener(
         urllib.request.ProxyHandler({}), _NoRedirect(),
         urllib.request.HTTPSHandler(context=context))
@@ -54,52 +63,129 @@ def post(url, body, token=None, ca_file=None):
         return response.code, value
 
 
-def request(server, session, payload, ca_file=None, transport=post):
-    """Send to the configured game server only, refusing session/profile mismatch."""
+def _identity(path):
+    """(id, secret) of the CrossCrease ID on this PC, or None. The secret signs requests and is never sent."""
     try:
-        address = str(ipaddress.IPv4Address(server.get("server", "")))
-        port = int(server.get("account_port", 10443))
-        if not 1 <= port <= 65535:
-            raise ValueError
-    except (ValueError, TypeError):
-        return 400, {"error": "Set up the Ice House server profile first."}
-    token = session.get("session_token")
-    if (session.get("server") != address or not isinstance(token, str)
-            or not re.fullmatch(r"[A-Za-z0-9_-]{20,128}", token)):
-        return 401, {"error": "Sign in to a verified Ice House account on this server first."}
-    return transport(f"https://{address}:{port}/account/v1/crosscrease", payload, token, ca_file)
-
-
-def link(server, session, identity_file, ca_file=None, transport=post):
-    """Get a ticket directly from CrossCrease and redeem it through Ice House."""
-    status, state = request(server, session, {"op": "state"}, ca_file, transport)
-    account = state.get("account")
-    if status != 404 or state.get("notLinked") is not True:
-        return status, state
-    if not isinstance(account, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", account):
-        return 502, {"error": "Ice House returned an invalid account identifier."}
-    try:
-        with Path(identity_file).open("rb") as file:
+        with Path(path).open("rb") as file:
             raw = file.read(8193)
         if len(raw) > 8192:
             raise ValueError
-        account_file = json.loads(raw)
-        identity, secret = account_file["id"], account_file["secret"]
+        data = json.loads(raw)
+        identity, secret = data["id"], data["secret"]
         if not re.fullmatch(r"[0-9a-f]{32}", identity) or not re.fullmatch(r"[0-9a-f]{64}", secret):
             raise ValueError
     except (OSError, ValueError, KeyError, TypeError):
-        return 401, {"error": "Sign in to CrossCreaseNet on this PC first."}
+        return None
+    return identity, secret
 
-    fields = {"op": "ticket", "game": "nhl24", "account": account, "rid": secrets.token_hex(16)}
-    payload = json.dumps(fields, separators=(",", ":"))
+
+def there(path):
+    return _identity(path) is not None
+
+
+def _signed(mine, data):
+    """A player request as docs/PROTOCOL.md of crosscrease-id has it. The rid is new each time: a request counts once."""
+    payload = json.dumps({**data, "rid": secrets.token_hex(16)}, separators=(",", ":"))
     now = int(time.time())
-    signed = "\n".join(("crosscrease-id-v1", str(now), payload)).encode()
-    tag = hmac.new(secret.encode(), signed, hashlib.sha256).hexdigest()
-    status, ticket = transport(ID_SERVICE,
-        {"id": identity, "time": now, "payload": payload, "signature": tag})
+    text = "\n".join(("crosscrease-id-v1", str(now), payload)).encode()
+    return {"id": mine[0], "time": now, "payload": payload, "signature": hmac.new(mine[1].encode(), text, hashlib.sha256).hexdigest()}
+
+
+def _why(status, answer, other):
+    if answer.get("clock") is not None:
+        return "The clock of this PC is wrong. Set it to the right time in Windows, then try again."
+    if status == 401 and answer.get("signedOut"):
+        return NO_ID
+    return other
+
+
+def ask(identity_file, op, fields=None, transport=post):
+    """Friends and chat: from this PC straight to CrossCrease, signed with this PC's secret. The Ice House server never sees them, and
+    this needs no Ice House account. Returns (status, answer)."""
+    if op not in FRIENDS:
+        raise ValueError("Not a friends request.")
+    mine = _identity(identity_file)
+    if not mine:
+        return 401, {"error": NO_ID}
+    data = {**(fields or {}), "op": op}
+    if op == "send":
+        data.setdefault("nonce", secrets.token_hex(16))
+    status, answer = transport(ID_SERVICE, _signed(mine, data))
+    if op == "send" and status == 503:                  # the same nonce: a message that did arrive is not stored twice
+        status, answer = transport(ID_SERVICE, _signed(mine, data))
     if status != 200:
-        return status, {"error": "CrossCrease could not issue a link ticket for NHL 24."}
-    value = ticket.get("ticket")
-    if not isinstance(value, str) or not 1 <= len(value) <= 260:
-        return 502, {"error": "CrossCrease returned an invalid link ticket."}
-    return request(server, session, {"op": "link", "ticket": value}, ca_file, transport)
+        answer = {**answer, "error": _why(status, answer, answer.get("error") or "CrossCrease did not take this request.")}
+    return status, answer
+
+
+def _public():
+    request = urllib.request.Request(PUBLIC, headers={"Accept": "application/json", "User-Agent": "NHL24-Icehouse-launcher"})
+    with urllib.request.urlopen(request, timeout=8) as answer:
+        raw = answer.read(1 << 20)
+    return json.loads(raw)
+
+
+def matches(get=_public):
+    """The matches that are played on CrossCrease's servers now, as their website shows them (the shape is online.matches'). None: no answer."""
+    try:
+        data, found = get(), []
+        for g in data["games"]:
+            game = re.fullmatch(r"nhl(\d\d)", g["game"])
+            for m in g["live"] if game else ():
+                one = {"game": f"NHL {game[1]}", "period": "", "clock": "", "mode": _short(m.get("mode"))}
+                for side, s in zip(("home", "away"), [*(m.get("sides") or []), {}, {}]):
+                    names = [_short(p) for p in s.get("players") or [] if isinstance(p, str)][:6]
+                    one[side], one[side + "_team"], one[side + "_score"] = ", ".join(names), _short(s.get("team")), s.get("score")
+                score = one.pop("home_score"), one.pop("away_score")
+                one["score"] = list(score) if all(type(n) is int and 0 <= n <= 99 for n in score) else None
+                one["seconds"] = _since(m.get("startedAt")) if m.get("state") != "starting" else 0
+                found.append(one)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError, http.client.HTTPException):
+        return None
+    return sorted(found, key=lambda m: -m["seconds"])[:50]
+
+
+def _short(text):
+    return " ".join("".join(c if c.isprintable() else " " for c in text).split())[:24] if isinstance(text, str) else ""
+
+
+def _since(text):
+    try:
+        t = datetime.datetime.fromisoformat(text)
+        return min(86400, max(0, int(time.time() - (t if t.tzinfo else t.replace(tzinfo=datetime.timezone.utc)).timestamp())))
+    except (TypeError, ValueError):
+        return 0
+
+
+def here(identity):
+    """What our server calls this player. It makes the same from the ticket, and never keeps the ID."""
+    return hashlib.sha256(f"{GAME}:{identity}".encode()).hexdigest()[:40]
+
+
+def name(identity_file):
+    """The player's CrossCrease name as this PC has it, or ""."""
+    try:
+        said = json.loads(Path(identity_file).read_bytes()[:8193])["name"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return ""
+    return said if isinstance(said, str) else ""
+
+
+def ticket(identity_file, transport=post):
+    """(the ID on this PC, a ticket for our server). CrossCrease signs it, it works once and for two minutes, and only our server can use it.
+    The account in it is made from the ID, so the same player has the same account on every PC. The secret stays here."""
+    mine = _identity(identity_file)
+    if not mine:
+        raise ValueError(NO_ID)
+    status, answer = transport(ID_SERVICE, _signed(mine, {"op": "ticket", "game": GAME, "account": here(mine[0])}))
+    value = answer.get("ticket")
+    if status != 200:
+        raise ValueError(_why(status, answer, "CrossCrease does not answer. Try again later." if status in (502, 503) else answer.get("error") or "CrossCrease did not sign you in."))
+    if not isinstance(value, str) or not 1 <= len(value) <= 260 or not value.startswith(mine[0] + "."):
+        raise ValueError("CrossCrease's answer makes no sense.")
+    return mine[0], value
+
+
+def current(identity_file):
+    """The ID on this PC now, or None."""
+    return (_identity(identity_file) or (None,))[0]

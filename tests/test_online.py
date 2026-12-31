@@ -10,7 +10,7 @@ import zipfile
 import pytest
 
 from conftest import wait
-from icehouse import api, config, download, engines, launch, online
+from icehouse import api, config, crosscrease, download, engines, launch, online
 
 PATCH = "<Patch><!-- test --></Patch>"
 
@@ -80,7 +80,7 @@ def test_an_earlier_set_up_is_taken_over(ready, root, fake_exe):
     config.write_json(os.path.join(folder, "user", "icehouse_online.json"), {"username": "Earlier", "account_id": 7, "server": "1.2.3.4"})
     config.write_json(os.path.join(root, "online", "server.json"), {"server": "10.0.0.5", "p2p_port": 3659})
     assert ready.state()["online"] == {"installed": True, "name": "Earlier", "server": "10.0.0.5", "edited": False, "pro": False, "up": None, "news": None,
-                                       "off": False, "mod": None, "one": False, "now": None}
+                                       "off": False, "mod": None, "one": False, "now": None, "account": False, "accounts": False, "live": None, "hide_name": False}
     assert ready.play_online() == {}
     mine = config.read_json(os.path.join(folder, "user", "icehouse_online.json"))
     assert (mine["username"], mine["account_id"], mine["server"]) == ("Earlier", 7, "10.0.0.5")
@@ -563,3 +563,48 @@ def test_play_again_while_the_last_run_is_still_written_down(ready, root, main, 
     assert ready._game.mine() and config.read_json(path) == at_start
     assert at_start["Network"]["connected_to_network"] is True and len(ready.state()["runs"]) == 1
     wait(lambda: len(ready.state()["runs"]) == 2 and not config.load(root).get("online_before"))
+
+
+def test_live_matches(root, monkeypatch):
+    says = {"icehouse_matches": 1, "matches": [
+        {"home": "Har-bor", "away": "Shore", "home_team": "TOR", "away_team": "MTL", "mode": "Versus", "seconds": 61, "home_score": 2, "away_score": 1, "period": "2nd", "clock": "12:31", "address": "192.0.2.1"},
+        {"home": "x" * 99, "away": 5, "seconds": -1, "home_score": 2}, "no", {"home_score": True, "away_score": 1, "seconds": 600}]}
+    monkeypatch.setattr(online, "_asked", lambda *a, **k: says)
+    found = online.matches(root)
+    assert [m["seconds"] for m in found] == [600, 61, 0] and [m["score"] for m in found] == [None, [2, 1], None]
+    assert found[1]["home_team"] == "TOR" and found[1]["game"] == "NHL 24" and "address" not in found[1] and len(found[2]["home"]) == 24 and found[2]["away"] == ""
+    for says in ({}, {"icehouse_matches": 1}, {"icehouse_matches": 1, "matches": {}}):
+        assert online.matches(root) is None
+
+
+def test_live_matches_of_both_servers(ready, monkeypatch):
+    says, asked = {"open": True, "text": ""}, []
+    monkeypatch.setattr(online, "reach", lambda root: True)
+    monkeypatch.setattr(online, "news", lambda root: says)
+    monkeypatch.setattr(online, "matches", lambda root: [{"game": "NHL 24"}])
+    monkeypatch.setattr(crosscrease, "matches", lambda: asked.append(1) or None)
+    ready.online_look()
+    assert ready.live_look() == {} and ready.state()["online"]["live"] is None       # ours has no list, theirs does not answer
+    says["live"] = True
+    ready.online_look()
+    assert ready.live_look() == {} and ready.state()["online"]["live"] == [{"game": "NHL 24"}] and len(asked) == 1      # not again so soon
+    monkeypatch.setattr(crosscrease, "matches", lambda: [{"game": "NHL 20"}])
+    ready._theirs_at -= 60
+    ready.live_look()
+    assert [m["game"] for m in ready.state()["online"]["live"]] == ["NHL 24", "NHL 20"]
+    del says["live"]
+    ready.online_look()
+    assert [m["game"] for m in ready.state()["online"]["live"]] == ["NHL 20"]
+
+
+def test_a_player_can_hide_the_name(ready, monkeypatch):
+    told = []
+    monkeypatch.setattr(online, "tell", lambda root, mod, *hide: told.append(hide))
+    for news, hide in (({}, None), ({"mods": []}, ()), ({"live": True}, (False,)), ({"live": True, "mods": []}, (False,))):
+        ready._news = news
+        ready._tell(None)
+        assert told == ([] if hide is None else [hide])
+        told.clear()
+    assert ready.set_pref("hide_name", True) == {} and ready.state()["online"]["hide_name"] is True
+    ready._tell(None)
+    assert told == [(True,)]

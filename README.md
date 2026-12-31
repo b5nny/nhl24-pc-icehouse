@@ -57,7 +57,7 @@ More in [QUICKSTART](QUICKSTART.md).
 - 📴 The game starts offline when the server is off, or when your game has roster edits or a mod package the server doesn't allow, and ICEHOUSE says why. A switch always starts it offline
 - 🧱 Online play needs nhl24pc, the engine that comes with ICEHOUSE. With another engine the game starts offline
 - 🧩 Online with a mod, such as the Center Ice mod, when the server allows it. You only meet players with the same mod, version and gameplay setting. New, only tried a little
-- 🏒 Switches for Ones Now and World of CHEL: all arenas, all players, no tutorials, special character builds. Off at first and not tested yet. Only in launchers that came with them
+- 🏒 Switches for Ones Now and World of CHEL: all arenas and players, no tutorials. Off at first and not tested yet. Only in launchers that came with them
 - 🔗 Link your CrossCrease ID for CrossCreaseNet, the friends network. Not usable yet: the button only shows when the server offers it, and CrossCreaseNet doesn't know NHL 24 yet
 - 📣 The person who runs the server can close online play and leave a message. The launcher shows it, and the game starts offline until it is open again. New, not tried with the real server yet
 

@@ -87,8 +87,10 @@ def test_links_open_only_our_pages(launcher, monkeypatch):
     monkeypatch.setattr(api.webbrowser, "open", opened.append)
     web = os.path.join(os.path.dirname(api.__file__), "web")
     page, app = (open(os.path.join(web, name), encoding="utf-8").read() for name in ("index.html", "app.js"))
+    with open(os.path.join(web, "friends.js"), encoding="utf-8") as f, open(os.path.join(web, "account.js"), encoding="utf-8") as g:
+        page += f.read() + g.read()
     about = re.findall(r"\['(\w+)', '[\w.]+(?:/\w+)?', '[\w ]+ ?[\w]*'\]", app.split("const discords")[1].split("\n")[0])
-    assert sorted(re.findall(r'data-link="(\w+)"', page + app) + about) == sorted(api.LINKS)
+    assert sorted({*re.findall(r'data-link="(\w+)"', page + app), *about}) == sorted(api.LINKS)
     assert all(launcher.open_link(n) == {} for n in api.LINKS) and opened == list(api.LINKS.values())
     assert "error" in launcher.open_link("https://example.com") and len(opened) == len(api.LINKS)
 

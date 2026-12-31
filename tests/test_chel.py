@@ -7,7 +7,8 @@ from conftest import wait
 from icehouse import chel, config
 from test_online import _nothing_else_runs, kit, main, modded, ran  # noqa: F401  (fixtures)
 
-AT = dict(zip(chel.SWITCHES, (0x100, 0x200, 0x300, 0x400)))
+ONES, SKIP = map(set, chel.SWITCHES.values())
+AT = dict(zip(sorted(ONES) + sorted(SKIP), (0x100, 0x200, 0x300)))
 
 
 @pytest.fixture
@@ -15,8 +16,8 @@ def switches(root):
     path = os.path.join(root, "mods", chel.FILE)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w") as f:
-        f.write("<Patch>" + "".join(f'<Metadata Name="{title}" isEnabled="false" AppVer="01.60"><PatchList><Line Type="byte" Address="0x{AT[name]:08X}" '
-                                    'Value="0x01"/></PatchList></Metadata>' for name, title in chel.SWITCHES.items()) + "</Patch>")
+        f.write("<Patch>" + "".join(f'<Metadata Name="{title}" isEnabled="false" AppVer="01.60"><PatchList><Line Type="byte" Address="0x{at:08X}" '
+                                    'Value="0x01"/></PatchList></Metadata>' for title, at in AT.items()) + "</Patch>")
     return path
 
 
@@ -32,7 +33,7 @@ def played(ready, main):
 
 def test_there_are_no_switches_without_the_file(ready, root):
     assert ready.state()["chel"]["on"] == {}
-    config.update(root, chel_arenas=True)
+    config.update(root, ones_now=True)
     assert chel.add(root, config.load(root), "own.xml") == ("own.xml", [])
 
 
@@ -40,10 +41,10 @@ def test_all_are_off_at_first_and_can_be_undone(ready, root, main, switches):
     assert ready.state()["chel"] == {"on": dict.fromkeys(chel.SWITCHES, False), "fits": True, "out": []}
     before = played(ready, main)
     text = open(before).read()
-    for name, title in chel.SWITCHES.items():                                    # each one alone
+    for name, titles in chel.SWITCHES.items():                                   # each one alone
         assert ready.set_pref(name, True) == {} and ready.state()["chel"]["on"][name]
         path = played(ready, main)
-        assert os.path.basename(path) == chel.OUT and on(path) & set(chel.SWITCHES.values()) == {title}
+        assert os.path.basename(path) == chel.OUT and on(path) & set(AT) == set(titles)
         assert ready.set_pref(name, False) == {}
     assert played(ready, main) == before and open(before).read() == text
 
@@ -53,7 +54,7 @@ def test_the_server_hears_the_same_with_the_switches_on(ready, root, main, modde
     for name in chel.SWITCHES:
         ready.set_pref(name, True)
     path = played(ready, main)
-    assert on(path) >= {"Shots", *chel.SWITCHES.values()} and ready._signed == {"on": True, "why": None}
+    assert on(path) >= {"Shots", *AT} and ready._signed == {"on": True, "why": None}
     assert len(modded) == 2 and modded[0] == modded[1] and modded[0]["gameplay"]
 
 
@@ -63,13 +64,13 @@ def test_a_place_that_is_taken_leaves_the_switch_out(root, switches, tmp_path, l
     own = tmp_path / "own.xml"
     own.write_text(f'<Patch><Metadata Name="Fix" isEnabled="true" AppVer="01.60"><PatchList><Line {line}/></PatchList></Metadata></Patch>')
     before = own.read_bytes()
-    path, out = chel.add(root, {"chel_arenas": True, "chel_builds": True}, str(own))
-    assert out == (["chel_arenas"] if clash else []) and chel.SWITCHES["chel_builds"] in on(path)
-    assert (chel.SWITCHES["chel_arenas"] in on(path)) is not clash and own.read_bytes() == before
+    path, out = chel.add(root, {"ones_now": True, "chel_tutorials": True}, str(own))
+    assert out == (["ones_now"] if clash else []) and SKIP <= on(path)
+    assert ONES & on(path) == (set() if clash else ONES) and own.read_bytes() == before
 
 
 def test_a_patch_file_that_cant_be_read_is_used_as_it_is(root, switches, tmp_path):
     own = tmp_path / "own.xml"
     own.write_text("no xml")
-    assert chel.add(root, {"chel_arenas": True}, str(own)) == (str(own), ["chel_arenas"])
-    assert chel.add(root, {"chel_arenas": True}, None) == (None, ["chel_arenas"])          # an engine without patches
+    assert chel.add(root, {"ones_now": True}, str(own)) == (str(own), ["ones_now"])
+    assert chel.add(root, {"ones_now": True}, None) == (None, ["ones_now"])          # an engine without patches

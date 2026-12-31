@@ -7,19 +7,19 @@ import xml.etree.ElementTree as ET
 from . import config
 
 FILE, OUT = "chel-patches.xml", "nhl24-with-chel.xml"
-SWITCHES = {                        # the name in the settings -> the one in the file
-    "chel_arenas": "Ice House: Unlock Ones Now arenas", "chel_players": "Ice House: Unlock Ones Now players",
-    "chel_tutorials": "Ice House: Skip World of CHEL tutorials", "chel_builds": "Ice House: Unlock special character builds"}
+SWITCHES = {                        # the name in the settings -> the ones in the file, all or none
+    "ones_now": ("Ice House: Unlock Ones Now arenas", "Ice House: Unlock Ones Now players"),
+    "chel_tutorials": ("Ice House: Skip World of CHEL tutorials",)}
 
 
 def _blocks(root):
-    """The patches in the file, by their name in the settings."""
+    """The patches in the file, a list for each name in the settings."""
     for path in (os.path.join(root, "mods", FILE), os.path.join(getattr(sys, "_MEIPASS", None) or root, FILE)):
         try:
             found = {block.get("Name"): block for block in ET.parse(path).getroot().iter("Metadata")}
         except (OSError, SyntaxError):
             continue
-        return {name: found[title] for name, title in SWITCHES.items() if title in found}
+        return {name: [found[t] for t in titles] for name, titles in SWITCHES.items() if all(t in found for t in titles)}
     return {}
 
 
@@ -43,19 +43,20 @@ def _clash(one, others):
 def add(root, prefs, patch):
     """The patch file for this start with the player's switches in it, and the switches that are left out. `patch` itself is not changed.
     A switch that wants a place that is already taken, by a fix or by the mod, is left out."""
-    chosen = {name: block for name, block in _blocks(root).items() if prefs.get(name)}
+    chosen = {name: blocks for name, blocks in _blocks(root).items() if prefs.get(name)}
     if not chosen or not patch:
         return patch, list(chosen)
     try:
         tree = ET.parse(patch).getroot()
         taken = [w for block in tree.iter("Metadata") if block.get("isEnabled") != "false" for w in _writes(block)]
         out = []
-        for name, block in chosen.items():
-            if _clash(list(_writes(block)), taken):
+        for name, blocks in chosen.items():
+            if _clash([w for block in blocks for w in _writes(block)], taken):
                 out.append(name)
                 continue
-            block.set("isEnabled", "true")
-            tree.append(block)
+            for block in blocks:
+                block.set("isEnabled", "true")
+                tree.append(block)
         path = os.path.join(os.path.dirname(patch), OUT)
         config.write_text(path, '<?xml version="1.0" encoding="utf-8"?>\n' + ET.tostring(tree, encoding="unicode") + "\n")
     except (OSError, SyntaxError, ValueError):             # a file that can't be read is no reason not to play

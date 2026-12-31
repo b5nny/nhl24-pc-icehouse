@@ -1,6 +1,6 @@
 """Online play, by B5nny. Our own engine signs in to the server by itself when the player pressed Play and has a player name (session).
 With an older or another engine there is Play online: our engine a second time, as engines\\icehouse-online\\nhl24_new.exe, with its own user folder.
-The launcher writes the three small files it needs; no password, token or key is ever written."""
+The launcher writes the three small files it needs; no password or key is ever written, and the only token is the player's own, for one session."""
 import functools
 import http.client
 import json
@@ -11,17 +11,19 @@ import socket
 import sys
 import zipfile
 
-from . import config, download, engines, update
+from . import account, config, download, engines, update
 
 FOLDER = "icehouse-online"
 EXE = "nhl24_new.exe"
-KIT = ("server.json", "nhl24-online.xml", "config.default.json")     # the server, the game patches, the settings to start with
-PACKED = "icehouse-online.zip"      # in our own exe (packaging/zip_online.py): the KIT files. config.default.json may be missing
+KIT = ("server.json", "nhl24-online.xml", "config.default.json", "ca.crt")     # the server, the game patches, the settings to start with, the
+                                    # certificate that the server's accounts are checked with (without it: no accounts)
+PACKED = "icehouse-online.zip"      # in our own exe (packaging/zip_online.py): the KIT files. the last two may be missing
 KEPT = "kept"                       # online\kept: a test launcher's own KIT, for the launcher that takes its place. download.py looks for this line
 SERVER = {"server": "", "blaze_port": 10041, "web_port": 10080, "p2p_port": 3658}      # the address is never in the source, see _kit
 NAME = re.compile(r"^[A-Za-z0-9_]{3,16}$")
 ADDRESS = re.compile(r"^\d{1,3}(\.\d{1,3}){3}$")
 NEWS, NEWS_MAX = "/icehouse/online", 4096      # on the web port: whether online play is open, a message for the players, and the mods it allows
+LIVE = "/icehouse/matches"          # there too, when the news say "live": the matches that are played now
 GAME = "/icehouse/game"             # there too: the launcher says which mod is in the game, so only players with the same files meet
 SIGNED_IN = ("session_token", "refresh_token", "account_id", "session_expires", "refresh_expires")     # in icehouse_online.json
 WAIT_S = 4                          # for the server's answer
@@ -144,19 +146,42 @@ def news(root):
         said["mods"] = [{"name": _line(m.get("name")), "version": _line(m.get("version"))} for m in data["mods"][:20] if isinstance(m, dict)]
     if data.get("crosscrease") is True:
         said["crosscrease"] = True
+    if data.get("live") is True:                           # it has a list of the matches that are played now
+        said["live"] = True
+    if data.get("accounts") is True:
+        said["accounts"] = {"needed": data.get("account_needed") is True}     # whether nobody plays without one
     return said
 
 
-def tell(root, mod):
+def _count(value, most):
+    return value if type(value) is int and 0 <= value <= most else None
+
+
+def matches(root):
+    """The matches that are played on the server now, longest first; None when it does not say. Score, period and clock are only there when
+    the server knows them, and a side without a name is a player who does not want to be shown."""
+    data = _asked(root, "GET", LIVE, most=32768)
+    if data.get("icehouse_matches") != 1 or not isinstance(data.get("matches"), list):
+        return None
+    found = []
+    for m in [m for m in data["matches"] if isinstance(m, dict)][:50]:
+        one = {k: _line(m.get(k))[:24] for k in ("home", "away", "home_team", "away_team", "mode", "period", "clock")}
+        one["game"] = "NHL 24"
+        score = _count(m.get("home_score"), 99), _count(m.get("away_score"), 99)
+        found.append({**one, "score": None if None in score else list(score), "seconds": _count(m.get("seconds"), 86400) or 0})
+    return sorted(found, key=lambda m: -m["seconds"])
+
+
+def tell(root, mod, hide=None):
     """Say which mod is in the game that starts now: None, or {"name", "version", "gameplay"}. The game itself can't: its roster value is
     the server's own, and a mod's gameplay values are patches of the running game. None when the server takes it, else why not."""
-    data = _asked(root, "POST", GAME, {"icehouse_game": 1, "name": status(root)["name"], "mod": mod})
+    data = _asked(root, "POST", GAME, {"icehouse_game": 1, "name": status(root)["name"], "mod": mod, **({} if hide is None else {"hide_name": hide})})
     if data.get("icehouse_game") == 1 and data.get("ok") is True:
         return None
     return _line(data.get("message")) or "the server did not take the list of your game files"
 
 
-def _asked(root, method, path, says=None):
+def _asked(root, method, path, says=None, most=NEWS_MAX):
     """The server's answer to the launcher, a dict; empty when there is none that makes sense."""
     server = _server(root)
     if not ADDRESS.match(str(server["server"])):
@@ -166,8 +191,8 @@ def _asked(root, method, path, says=None):
         link.request(method, path, None if says is None else json.dumps(says).encode(),
                      {"Accept": "application/json", **({} if says is None else {"Content-Type": "application/json"})})
         answer = link.getresponse()
-        body = answer.read(NEWS_MAX + 1)
-        data = json.loads(body) if answer.status == 200 and len(body) <= NEWS_MAX else None
+        body = answer.read(most + 1)
+        data = json.loads(body) if answer.status == 200 and len(body) <= most else None
     except (OSError, ValueError, http.client.HTTPException, RecursionError):
         return {}
     finally:
@@ -231,9 +256,10 @@ def install(root, packed_engine=None):
 
 def status(root):
     """The name also comes from a set-up made earlier with Play Online.bat, so nobody is asked twice."""
-    name = config.load(root).get("online_name") or _read(_user(root), "icehouse_online.json").get("username")
-    return {"installed": available(root), "name": name if isinstance(name, str) and NAME.match(name) else "",
-            "server": str(_server(root)["server"])}
+    mine = account.load(root, str(_server(root)["server"]))
+    name = mine["username"] if mine else config.load(root).get("online_name") or _read(_user(root), "icehouse_online.json").get("username")
+    return {"installed": available(root), "name": name if mine or isinstance(name, str) and NAME.match(name) else "",
+            "server": str(_server(root)["server"]), "account": bool(mine)}
 
 
 def set_name(root, name):
@@ -243,15 +269,33 @@ def set_name(root, name):
     config.update(root, online_name=name)
 
 
-def _sign_in(user, st, server):
-    """icehouse_online.json: the engine reads it when it starts, and the game then signs in by itself."""
+def ca(root):
+    return _kit(root, "ca.crt")
+
+
+def _sign_in(user, st, server, who=None):
+    """icehouse_online.json: the engine reads it when it starts, and the game then signs in by itself, as `who`
+    (account.fresh) or with only the name."""
     mine = os.path.join(user, "icehouse_online.json")
     saved = _read(mine)
     if saved.get("server") != st["server"] and (saved.get("session_token") or saved.get("refresh_token")):                # the sign-in of one server never goes to another
         saved = {k: v for k, v in saved.items() if k not in SIGNED_IN}
+    if who or "session_expires" in saved:                  # an account's token from an earlier start is never used again
+        saved = {k: v for k, v in saved.items() if k not in SIGNED_IN}
+    if who:
+        saved.update(session_token=who["session_token"], account_id=who["psn_account_id"], session_expires=who["session_expires"])
     config.write_json(mine, {"blaze_secure": 0, "blaze_hostname": "", "connect_on_demand": False, "account_id": 0, "session_token": "",
                              **saved, "enabled": True, "server": st["server"], "blaze_port": int(server["blaze_port"]),
                              "web_port": int(server["web_port"]), "username": st["name"]})
+
+
+def signed_out(root):
+    """No token stays behind in the engines' files."""
+    for user in (engines.user_dir(engines.chosen(root)), _user(root)):
+        path = os.path.join(user, "icehouse_online.json")
+        saved = _read(path)
+        if any(saved.get(k) for k in SIGNED_IN):
+            config.write_json(path, {k: v for k, v in saved.items() if k not in SIGNED_IN})
 
 
 def one_play(root, engine):
@@ -260,7 +304,7 @@ def one_play(root, engine):
                 and update.number(engine["version"]) >= SINCE and ADDRESS.match(str(_server(root)["server"])) and _kit(root, "nhl24-online.xml"))
 
 
-def session(root, engine):
+def session(root, engine, who=None):
     """Make the player's own engine sign in this time. The game patches it needs come back, for --patch: its own patch file stays."""
     user, server = engines.user_dir(engine), _server(root)
     path, patch = os.path.join(user, "config.json"), os.path.join(user, "nhl24-online.xml")
@@ -278,7 +322,7 @@ def session(root, engine):
     config.update(root, online_before={"file": path, "values": before} if before else None)       # first: nothing is lost if we stop here
     if before:
         config.write_json(path, data)
-    _sign_in(user, status(root), server)
+    _sign_in(user, status(root), server, who)
     return patch
 
 
@@ -314,7 +358,7 @@ def prepare(root):
     st = status(root)
     if not st["installed"]:
         raise ValueError("The online engine is not installed (engines\\icehouse-online\\nhl24_new.exe).")
-    if not NAME.match(st["name"]):
+    if not st["name"]:
         raise ValueError("Choose your online player name first.")
     if not ADDRESS.match(st["server"]):
         raise ValueError("This launcher has no server for online play yet.")

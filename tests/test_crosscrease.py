@@ -1,13 +1,13 @@
-"""Linking a CrossCrease ID, with a stand-in for both services."""
+"""CrossCrease from the launcher, with a stand-in for their service."""
+import hashlib
+import hmac
 import json
 import os
 
 import pytest
 
-from icehouse import api, config, crosscrease, online
+from icehouse import api, crosscrease, online
 
-SERVER, TOKEN = {"server": "192.0.2.7"}, "t" * 40
-SESSION = {"server": "192.0.2.7", "session_token": TOKEN}
 
 
 @pytest.fixture
@@ -17,51 +17,101 @@ def identity(tmp_path):
     return path
 
 
-@pytest.fixture
-def services():
-    """Answers in order; keeps what was asked."""
+def test_a_ticket_proves_who_the_player_is(identity):
     asked = []
 
-    def post(url, body, token=None, ca_file=None):
-        asked.append((url, body, token))
-        if url == crosscrease.ID_SERVICE:
-            return 200, {"ticket": "one-time"}
-        return (404, {"notLinked": True, "account": "12"}) if body["op"] == "state" else (200, {"ok": True})
-    post.asked = asked
-    return post
+    def service(url, body, token=None, ca=None):
+        asked.append((url, body))
+        return 200, {"ticket": "a" * 32 + ".nhl24-icehouse.rest"}
+    assert crosscrease.ticket(identity, service) == ("a" * 32, "a" * 32 + ".nhl24-icehouse.rest")
+    (url, body), = asked
+    want = json.loads(body["payload"])
+    assert url == crosscrease.ID_SERVICE and (want["op"], want["game"], want["account"]) == ("ticket", "nhl24-icehouse", hashlib.sha256(b"nhl24-icehouse:" + b"a" * 32).hexdigest()[:40])
+    assert "b" * 64 not in json.dumps(body)                                       # the secret goes nowhere
 
 
-def test_link(identity, services):
-    assert crosscrease.link(SERVER, SESSION, identity, transport=services) == (200, {"ok": True})
-    game, ids, link = services.asked
-    assert game[0] == link[0] == "https://192.0.2.7:10443/account/v1/crosscrease" and link[1] == {"op": "link", "ticket": "one-time"}
-    assert ids[2] is None and TOKEN not in json.dumps(ids[1])                    # the Ice House sign-in does not go to CrossCrease
-    assert "b" * 64 not in json.dumps([a[1] for a in services.asked])            # the secret goes nowhere
-    asked = json.loads(ids[1]["payload"])
-    assert (asked["op"], asked["game"], asked["account"]) == ("ticket", "nhl24", "12")
+@pytest.mark.parametrize("answer, says", [((200, {"ticket": "c" * 32 + ".x"}), "no sense"), ((200, {}), "no sense"), ((200, {"ticket": 5}), "no sense"),
+                                          ((503, {"error": "x"}), "does not answer"), ((401, {"signedOut": True}), "Sign in"),
+                                          ((401, {"clock": 5}), "clock"), ((429, {"error": "Slow down."}), "Slow down")])
+def test_no_ticket(identity, answer, says):
+    with pytest.raises(ValueError, match=says):
+        crosscrease.ticket(identity, lambda *a: answer)
 
 
-def test_nothing_is_asked_without_a_sign_in(identity, services):
-    for session in ({}, {**SESSION, "server": "192.0.2.8"}, {**SESSION, "session_token": "short"}):
-        assert crosscrease.link(SERVER, session, identity, transport=services)[0] == 401
-    assert crosscrease.link({}, SESSION, identity, transport=services)[0] == 400 and services.asked == []
-
-
-def test_without_an_id_on_this_pc(tmp_path, services):
+def test_without_an_id_on_this_pc(tmp_path):
     for text in (None, "no", "{}", json.dumps({"id": "x", "secret": "y"})):
         if text is not None:
             (tmp_path / "id").write_text(text)
-        assert crosscrease.link(SERVER, SESSION, tmp_path / "id", transport=services)[0] == 401
+        assert crosscrease.current(tmp_path / "id") is None
+        with pytest.raises(ValueError):
+            crosscrease.ticket(tmp_path / "id", None)
 
 
-def test_the_button(launcher, root, monkeypatch):
-    os.makedirs(os.path.join(root, "online"), exist_ok=True)
-    config.write_json(os.path.join(root, "online", "server.json"), SERVER)
-    assert "verified" in launcher.link_crosscrease()["error"]
-    os.makedirs(online._user(root))
-    config.write_json(os.path.join(online._user(root), "icehouse_online.json"), SESSION)
-    seen = []
-    monkeypatch.setattr(api.crosscrease, "link", lambda *a: seen.append(a) or (200, {}))
-    assert launcher.link_crosscrease() == {} and seen[0][1]["session_token"] == TOKEN
-    monkeypatch.setattr(api.crosscrease, "link", lambda *a: (503, {"error": "CrossCreaseNet is disabled on this server."}))
-    assert launcher.link_crosscrease() == {"error": "CrossCreaseNet is disabled on this server."}
+def test_friends_go_straight_to_crosscrease(identity):
+    asked = []
+
+    def service(url, body, token=None, ca_file=None):
+        asked.append((url, body, token))
+        return (503, {"error": "busy"}) if len(asked) == 1 else (200, {"ok": True})
+    assert crosscrease.ask(identity, "send", {"peer": "c" * 32, "text": "Hi", "op": "ticket"}, transport=service) == (200, {"ok": True})
+    one, two = (json.loads(body["payload"]) for _, body, _ in asked)
+    assert {url for url, *_ in asked} == {crosscrease.ID_SERVICE} and {token for *_, token in asked} == {None}
+    assert one["op"] == "send" and one["nonce"] == two["nonce"] and one["rid"] != two["rid"]           # sent once, however often it is tried
+    assert "b" * 64 not in json.dumps([body for _, body, _ in asked])                                 # the secret goes nowhere
+    body = asked[0][1]
+    text = f"crosscrease-id-v1\n{body['time']}\n{body['payload']}".encode()
+    assert body["signature"] == hmac.new(b"b" * 64, text, hashlib.sha256).hexdigest()
+
+
+@pytest.mark.parametrize("answer, says", [((401, {"error": "x", "clock": 1800000000}), "clock"), ((401, {"error": "x", "signedOut": True}), "Sign in to CrossCreaseNet"),
+                                          ((429, {"error": "Please wait a moment."}), "Please wait a moment."), ((400, {}), "did not take")])
+def test_what_the_player_reads_when_it_fails(identity, answer, says):
+    status, got = crosscrease.ask(identity, "state", transport=lambda *a, **k: answer)
+    assert status == answer[0] and says in got["error"]
+
+
+def test_only_friends_requests_and_only_with_an_id(identity, tmp_path):
+    for op in ("ticket", "password", "signout", "challenge"):
+        with pytest.raises(ValueError):
+            crosscrease.ask(identity, op)
+    assert crosscrease.ask(tmp_path / "none", "state", transport=None) == (401, {"error": crosscrease.NO_ID})
+
+
+def test_the_friends_page_opens_with_the_server(launcher, identity, monkeypatch):
+    asked, news = [], {"open": True, "text": ""}
+    monkeypatch.setattr(online, "reach", lambda root: news is not None)
+    monkeypatch.setattr(online, "news", lambda root: news)
+    monkeypatch.setattr(api.crosscrease, "identity_file", lambda: identity)
+    monkeypatch.setattr(api.crosscrease, "ask", lambda *a: asked.append(a) or (200, {"friends": []}))
+    launcher.online_look()
+    assert launcher.state()["friends"] == {"on": False, "id": True}
+    assert "not open" in launcher.friends("state")["error"] and asked == []
+    news = {**news, "crosscrease": True}
+    launcher.online_look()
+    assert launcher.state()["friends"]["on"] and launcher.friends("state", {"after": 3}) == {"friends": []}
+    assert asked == [(identity, "state", {"after": 3})]
+    news = None                                                            # friends don't need the Ice House server
+    launcher.online_look()
+    assert launcher.state()["friends"]["on"]
+    monkeypatch.setattr(api.crosscrease, "ask", lambda *a: (429, {"error": "Please wait a moment."}))
+    assert launcher.friends("state") == {"error": "Please wait a moment."}
+    identity.unlink()
+    assert launcher.state()["friends"]["id"] is False
+
+
+def test_their_live_matches():
+    says = {"games": [
+        {"game": "nhl20", "live": [{"id": "5", "mode": "Online Versus", "state": "playing", "startedAt": "2020-01-01T00:00:00Z",
+                                    "sides": [{"team": "TOR", "players": ["Har-bor"], "score": 2}, {"team": "MTL", "players": ["Shore", 5, "Third"], "score": 1}]}]},
+        {"game": "nhl17", "live": [{"mode": "EASHL", "state": "starting", "startedAt": "x", "sides": [{"team": "BOS"}]}]},
+        {"game": "nhl24-icehouse", "live": [{}]}, {"game": "nhl27", "live": []}], "results": [1]}
+    first, second = crosscrease.matches(lambda: says)
+    assert first == {"game": "NHL 20", "period": "", "clock": "", "mode": "Online Versus", "home": "Har-bor", "home_team": "TOR", "away": "Shore, Third", "away_team": "MTL",
+                     "score": [2, 1], "seconds": 86400}
+    assert (second["game"], second["home_team"], second["away"], second["score"], second["seconds"]) == ("NHL 17", "BOS", "", None, 0)
+    for wrong in ({}, [], {"games": 5}, {"games": [{"game": "nhl20", "live": [5]}]}, {"games": [{"game": 5, "live": []}]}):
+        assert crosscrease.matches(lambda: wrong) is None
+
+    def down():
+        raise OSError
+    assert crosscrease.matches(down) is None

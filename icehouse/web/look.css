@@ -205,3 +205,13 @@ tr.pk { cursor: pointer; } tr.pk.on td { background: var(--accent); color: var(-
 .mod-in .what { padding: 11px 0; border-top: 1px solid var(--line); } .what b { display: block; font-weight: 600; font-size: 15px; } .what small { font-size: 13.5px; color: var(--text-2); } .mod-in .lab { margin-bottom: 8px; }
 .p-mods .step { grid-template-columns: 42px minmax(0, 1fr); gap: 12px; padding: 15px 0; } .step.now .n { color: var(--accent); }
 .p-mods .foot { min-height: 62px; padding: 12px 26px; } .p-mods .kv { padding: 10px 20px; }
+
+/* friends and chat */
+.p-friends { grid-template-columns: clamp(320px, 36%, 480px) minmax(0, 1fr); } .p-friends .lab { padding: 14px 20px 6px; } .p-friends .find { padding: 12px 20px; border-bottom: 1px solid var(--line); }
+.who { display: flex; align-items: center; gap: 8px; padding-right: 14px; border-top: 1px solid var(--line); } .who.on, .who:hover { background: rgba(255,255,255,.05); } .who > .btn { flex: none; }
+.wn { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 9px 6px 9px 20px; text-align: left; } .wn span { flex: 1; min-width: 0; } .wn b, .wn small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .wn small { color: var(--text-2); font-size: 13px; }
+.dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--text-3); } .dot.up { background: var(--good); }
+.chat { padding: 14px 20px; user-select: text; } .chat p { margin: 0 0 10px; max-width: 78%; width: fit-content; } .chat p.me { margin-left: auto; } .chat span { display: block; padding: 8px 12px; border-radius: 4px; background: rgba(255,255,255,.07); overflow-wrap: anywhere; } .chat .me span { background: rgba(31,227,223,.16); } .chat small { color: var(--text-3); font-size: 12px; } .chat .none { color: var(--text-2); }
+
+/* live matches */
+.lm { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 16px; padding: 12px 20px; border-top: 1px solid var(--line); } .lm > div:last-child { text-align: right; } .lm b, .lm small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .lm small { color: var(--text-2); font-size: 13px; } .ls { text-align: center; } .ls b { font-size: 20px; }

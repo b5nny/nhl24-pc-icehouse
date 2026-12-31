@@ -13,7 +13,7 @@ import webbrowser
 import zipfile
 import zlib
 
-from . import __version__, archive, chel, config, controls, crosscrease, dlss5, download, engines, feed, gameplay, home, install, launch, mods, nvidia, online, pc, pro, report, roster, saves, update, xlsx
+from . import __version__, account, archive, chel, config, controls, crosscrease, dlss5, download, engines, feed, gameplay, home, install, launch, mods, nvidia, online, pc, pro, report, roster, saves, update, xlsx
 
 RUNNING = "NHL 24 is running. Close it first."
 BUSY = "Something is still being installed."
@@ -22,7 +22,7 @@ LINKS = {                            # the only pages the launcher opens, in the
     "blueline": "https://github.com/MatusRiedl/nhl-legacy-pc-online-blueline",
     "overtime": "https://github.com/MatusRiedl/nhl19-pc-online-overtime",
     "faceoff": "https://github.com/MatusRiedl/nhl27-pc-faceoff",
-    "crosscreasenet": "https://github.com/CrossCrease/CrossCreaseNet",
+    "crosscreasenet": "https://github.com/CrossCrease/CrossCreaseNet", "crosscrease": "https://github.com/CrossCrease/launcher/releases/latest",
     "puckpeak": "https://gg.puckpeak.com",               # leads to the Puck Peak Discord
     "icehouse": "https://discord.gg/CjRw5SpDd2",
 }
@@ -30,7 +30,14 @@ HALF = "A mod package only went in halfway. Press Remove mod on the Mods tab fir
 CHANGING = "ICEHOUSE is changing your game's files. Wait until it is done, or press Cancel on Play first."
 ONLINE_S = 3600                      # how often to look for a newer mod package online
 LOOK_S = 20                          # how often to look for mod packages
+THEIRS_S = 20                        # how often to ask CrossCrease for their live matches, while the Multiplayer tab is open
 WATCH_S = 5                          # how often to look for a missing update in the player's PKG folder
+
+
+def _lower(e):
+    """An answer to the player as the end of a sentence."""
+    text = _said(e).rstrip(".")
+    return text[:1].lower() + text[1:]
 
 
 def _said(e):
@@ -89,8 +96,12 @@ class Api:
         self._newest = None              # nhl24pc's newest release
         self._pc = {}
         self._closed = threading.Event()
+        self._who = None                 # the account of this start (account.fresh)
         self._signed = None              # {"on", "why"} of the game that runs: does it play online, and if not, why
+        self._live = None                # the matches on the server now (online.matches)
+        self._theirs, self._theirs_at = None, None      # and on CrossCrease's servers; when they were asked
         self._news = None                # what the server says about online play (online.news)
+        self._friends = False            # whether the server said that CrossCreaseNet is open
         self._chel_out = []              # the switches for Ones Now and World of CHEL that the last start left out
         self._up = None                  # whether the online server answered last time; None: not asked yet
         self._played = None              # the name of the engine that the last Play started
@@ -237,9 +248,10 @@ class Api:
             "diag": bool(prefs["diag"]), "auto_rosters": bool(prefs["auto_rosters"]), "auto_ratings": bool(prefs["auto_ratings"]),
             "ask_mods": bool(prefs["ask_mods"]), "gameplay": bool(prefs["gameplay"]), "mod_get": self._getting, "mod_get_problem": self._getting_problem,
             "backup": bool(prefs["backup"]), "hide": bool(prefs["hide"]), "stable": bool(prefs["stable"]),
-            "backups": backups, "online": {**online.status(self._root), "edited": self._edited(), "pro": bool(self._pro_kept()), "up": self._up, "news": self._news, "off": bool(prefs["online_off"]),
+            "backups": backups, "online": {**online.status(self._root), "edited": self._edited(), "pro": bool(self._pro_kept()), "accounts": self._accounts_open(), "up": self._up, "news": self._news, "live": self._matches(), "hide_name": bool(prefs["hide_name"]), "off": bool(prefs["online_off"]),
                                            "mod": self._mod_refused(mods.inside(self._mod_root())) if have and have["ready"] else None,
                                            "one": online.one_play(self._root, engine), "now": self._signed if mine else None},
+            "friends": {"on": self._friends_open(), "id": crosscrease.there(crosscrease.identity_file())},
             "chel": {"on": {name: bool(prefs[name]) for name in chel.there(self._root)}, "fits": bool(engines.patch_file(engine)), "out": self._chel_out},
             "mod": self._mod_state(have, engine, prefs), "pro_size": self._pro_size(),
             "tools": self._tools_state(have), "pc": {**self._pc, "free": pc.free_gb(game)}}
@@ -550,8 +562,23 @@ class Api:
             return False, "the server does not answer"
         if self._news and not self._news["open"]:
             return False, _closed(self._news)
-        why = self._tell(mod)
+        self._who, why = self._account()
+        why = why or self._tell(mod)
         return why is None, why
+
+    def _account(self):
+        """(the account that the game signs in with, None for only the name; why the game can't sign in)."""
+        accounts = (self._news or {}).get("accounts")
+        if not accounts:
+            return None, None
+        try:
+            who = account.fresh(self._root, online._server(self._root), online.ca(self._root), crosscrease.identity_file())
+        except account.Refused as e:
+            online.signed_out(self._root)
+            return None, _lower(e)
+        except (OSError, ValueError) as e:
+            return None, _lower(e)
+        return who, "this server needs an account, see the Multiplayer tab" if accounts["needed"] and not who else None
 
     def _mod_online(self):
         """The mod in the game, as the server hears of it: {"name", "version", "gameplay"}. None without one."""
@@ -571,8 +598,9 @@ class Api:
     def _tell(self, mod):
         """Tell the server which mod is in the game, also when there is none: then the last answer no longer counts. Returns why the game
         can't play online with these files, or None. A mod that is not allowed is told too: a game that is started anyway then meets nobody.
-        An older server is not told: without a mod all is as before."""
-        said = online.tell(self._root, mod) if "mods" in (self._news or {}) else None
+        An older server is not told: without a mod all is as before. One with a list of matches also hears whether the player's name may be in it."""
+        news, hide = self._news or {}, config.load(self._root)["hide_name"]
+        said = online.tell(self._root, mod, *((bool(hide),) if news.get("live") else ())) if "mods" in news or news.get("live") else None
         return self._mod_refused(mod) or said
 
     def _online_patches(self, own, mod):
@@ -582,11 +610,52 @@ class Api:
     def _ask_server(self):
         self._up = online.reach(self._root)
         self._news = online.news(self._root) if self._up else None
+        if not (self._news or {}).get("live"):
+            self._live = None
+        if self._news:                   # a server that does not answer for a moment does not close the friends page
+            self._friends = bool(self._news.get("crosscrease"))
 
     @_answer
     def online_name(self, name):
         self._free()
+        if online.status(self._root)["account"]:
+            raise ValueError("You are signed in with your account, and the name belongs to it. Sign out first.")
         online.set_name(self._root, name)
+
+    def _accounts_open(self):
+        return bool((self._news or {}).get("accounts") and online.ca(self._root))
+
+    @_answer
+    def account_sign_in(self, name="", invite=""):
+        """With the CrossCrease ID on this PC. The answer's "ask" says what the server wants to know first: a name or an invite code."""
+        self._free()
+        if not self._accounts_open():
+            raise ValueError("Accounts are not open on this server.")
+        try:
+            account.sign_in(self._root, online._server(self._root), online.ca(self._root), crosscrease.identity_file(), str(name).strip()[:16], str(invite).strip()[:64])
+        except account.Refused as e:
+            return {"error": str(e), "ask": e.ask}
+
+    @_answer
+    def account_sign_out(self):
+        self._free()
+        name = online.status(self._root)["name"]
+        account.sign_out(self._root, online._server(self._root), online.ca(self._root))
+        online.signed_out(self._root)
+        if not config.load(self._root).get("online_name") and online.NAME.match(name):
+            online.set_name(self._root, name)
+
+    def _matches(self):
+        """Ours first; None when neither server says anything."""
+        return None if self._live is None and self._theirs is None else [*(self._live or ()), *(self._theirs or ())]
+
+    @_answer
+    def live_look(self):
+        """The page does this every few seconds while the Multiplayer tab is open. CrossCrease is asked three times a minute at most."""
+        if self._theirs_at is None or time.monotonic() - self._theirs_at >= THEIRS_S:
+            self._theirs_at = time.monotonic()
+            self._theirs = crosscrease.matches()
+        self._live = online.matches(self._root) if (self._news or {}).get("live") else None
 
     @_answer
     def online_look(self):
@@ -604,16 +673,19 @@ class Api:
             config.update(self._root, roster_edited=now or None)
         return now
 
+    def _friends_open(self):
+        """The person who runs the server opens CrossCreaseNet for the launchers. Friends and chat themselves never go through that server."""
+        return self._friends or bool(config.load(self._root)["friends_on"])
+
     @_answer
-    def link_crosscrease(self):
-        """Join the player's CrossCrease ID on this PC to the Ice House account that the game is signed in with."""
-        server, ca = online._server(self._root), os.path.join(self._root, "online", "ca.crt")
-        users = (engines.user_dir(engines.chosen(self._root)), online._user(self._root))
-        signed = [online._read(user, "icehouse_online.json") for user in users]
-        session = next((s for s in signed if s.get("server") == server["server"] and s.get("session_token")), {})
-        code, answer = crosscrease.link(server, session, crosscrease.identity_file(), ca if os.path.isfile(ca) else None)
+    def friends(self, op, fields=None):
+        """CrossCreaseNet's friends and chat, straight from this PC to CrossCrease."""
+        if not self._friends_open():
+            raise ValueError("Friends are not open yet.")
+        code, answer = crosscrease.ask(crosscrease.identity_file(), op, fields if isinstance(fields, dict) else {})
         if code != 200:
-            raise ValueError(answer.get("error") or "CrossCreaseNet could not link this account.")
+            raise ValueError(answer["error"])
+        return answer
 
     def play_online(self, yes=False):
         return self.play(yes, True)
@@ -950,8 +1022,9 @@ class Api:
             if online_play and mod and not refused:
                 patch = self._online_patches(engines.patch_file(engine), mod)
             if not online_play:
+                self._who = None
                 on, why = self._signs_in(engine)
-                patch = self._online_patches(online.session(self._root, engine), self._mod_online()) if on else online.offline(self._root, engine) or self._mod_patches(engine, prefs)
+                patch = self._online_patches(online.session(self._root, engine, self._who), self._mod_online()) if on else online.offline(self._root, engine) or self._mod_patches(engine, prefs)
             patch, self._chel_out = chel.add(self._root, prefs, patch or engines.patch_file(engine))
             self._played, self._signed = engine["name"], {"on": on, "why": why}
             self._game.start(engines.command(engine, self._eboot(), patch), engines.environment(engine, config.load(self._root)),

@@ -1,7 +1,8 @@
 // The page draws what api.state() says and sends clicks to icehouse/api.py. It keeps no facts of its own.
 {
 const $ = (s) => document.querySelector(s);
-const TABS = [['play', 'Play'], ['roster', 'Roster'], ['lines', 'Lines'], ['ratings', 'Ratings'], ['mods', 'Mods'], ['gfx', 'Graphics'], ['ctl', 'Controls'], ['multi', 'Multiplayer'], ['updates', 'About']];
+const TABS = [['play', 'Play'], ['roster', 'Roster'], ['lines', 'Lines'], ['ratings', 'Ratings'], ['mods', 'Mods'], ['gfx', 'Graphics'], ['ctl', 'Controls'], ['multi', 'Multiplayer'], ['friends', 'Friends'], ['updates', 'About']];
+const tabs = () => TABS.filter(([id]) => id !== 'friends' || F.on());        // Friends is there once the server says that CrossCreaseNet is open
 let S = null, tab = 'play', menu = 0, shown = '', note = null, noteTimer = 0;
 const esc = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -41,7 +42,7 @@ addEventListener('blur', () => { if (waitKey) { waitKey = null; draw(true); } })
     if (name !== padName) { padName = name; if (S) draw(true); }
     const now = [4, 5].map((b) => pads.some((p) => p.buttons[b]?.pressed)), hit = now.map((v, i) => v && !down[i]); down = now;
     if (!S || S.running || waitKey || !document.hasFocus() || !$('#modal').hidden || !(hit[0] || hit[1])) return;
-    const at = TABS.findIndex((t) => t[0] === tab); tab = TABS[(at + (hit[1] ? 1 : -1) + TABS.length) % TABS.length][0]; draw(true);
+    const list = tabs(), at = list.findIndex((t) => t[0] === tab); tab = list[(at + (hit[1] ? 1 : -1) + list.length) % list.length][0]; draw(true);
   }, 60);
 }
 
@@ -99,15 +100,22 @@ const news = () => {
   return `<div class="notice${n.open ? ' good' : ''}"><span>${n.open ? 'Online play is open' : 'Online play is closed for now'}${n.text ? `: ${esc(n.text)}` : ''}</span></div>`;
 };
 
-const CHEL = [['chel_arenas', 'Unlock all arenas in Ones Now', ''], ['chel_players', 'Unlock all players in Ones Now', ''],
-  ['chel_tutorials', 'Skip the World of CHEL tutorials', 'A profile you make with this on can stay marked as done'],
-  ['chel_builds', 'Unlock the special character builds', 'World of CHEL. A build you save stays saved']];
+const CHEL = [['ones_now', 'Unlock all arenas and players in Ones Now', 'You play Ones Now on this PC, so this needs no server'],
+  ['chel_tutorials', 'Skip the World of CHEL tutorials', 'A profile you make with this on can stay marked as done']];
 function chel() {
   const c = S.chel, list = CHEL.filter(([n]) => n in c.on);
   if (!list.length) return '';
   const out = list.filter(([n]) => c.out.includes(n)).map(([, b]) => b);
   return card('Ones Now and World of CHEL', 'Not tested yet', list.map(([n, b, small]) => set(b, small, tg(`data-pref="${n}"`, c.on[n], b, held() || !c.fits))).join('')
     + `<p class="pp${out.length ? ' err' : ''}">${!c.fits ? 'The engine you chose can\'t use these.' : out.length ? `Left out of the last start, because the engine or your mod changes the same place: ${out.join(', ')}.` : 'Works from the next time you start NHL 24. They should not affect Versus or Shootout, but nobody has tried that yet.'}</p>`);
+}
+const A = accountPart({ state: () => S, esc, set, call: (...a) => call(...a), say: (...a) => say(...a), draw: (x) => draw(x) });
+const F = friendsPage({ state: () => S, tab: () => tab, esc, set, card, say: (...a) => say(...a), draw: (x) => draw(x), box: (...a) => box(...a), closeBox: () => closeBox() });
+const side = (name, team) => `<b>${esc(name || team || 'A player')}</b>${name && team ? `<small>${esc(team)}</small>` : ''}`;
+function live() {                           // the matches that are played on the server now; score and clock only when it knows them
+  const all = S.online.live; if (!all) return '';
+  const when = (m) => [m.game, m.mode, m.period ? [m.period, m.clock].filter(Boolean).join(' ') : m.seconds < 60 ? 'just started' : `${Math.floor(m.seconds / 60)} min`].filter(Boolean).map(esc).join(' &middot; ');
+  return card('Live matches', all.some((m) => m.game !== 'NHL 24') ? 'With matches from CrossCrease' : '', all.length ? all.map((m) => `<div class="lm"><div>${side(m.home, m.home_team)}</div><div class="ls"><b>${m.score ? `${m.score[0]} : ${m.score[1]}` : 'vs'}</b><small>${when(m)}</small></div><div>${side(m.away, m.away_team)}</div></div>`).join('') : '<p class="pp">Nobody is playing online right now.</p>');
 }
 function setup() {
   const j = S.job, p = j ? share(j) : null;
@@ -216,16 +224,17 @@ const P = {
   multi() {
     const o = S.online, dis = held();
     if (!o.installed && !o.one) return `<div class="page"><section class="card soon multi"><i class="tag">Not installed</i><h2>Multiplayer</h2><p>This launcher came without the files for online play.</p><div class="links">${discords()}</div></section></div>`;
-    const name = set('Player name', 'You only do this once. 3 to 16 letters, digits or _. Every player needs a different one.', `<div class="row"><input id="oname" type="text" maxlength="16" value="${esc(typed ?? o.name)}" aria-label="Player name"${dis ? ' disabled' : ''}><button class="btn s" data-onlinename${dis ? ' disabled' : ''}>Save</button></div>`);
+    const name = A.row(dis) + (A.only() ? '' : set('Player name', 'You only do this once. 3 to 16 letters, digits or _. Every player needs a different one.', `<div class="row"><input id="oname" type="text" maxlength="16" value="${esc(typed ?? o.name)}" aria-label="Player name"${dis ? ' disabled' : ''}><button class="btn s" data-onlinename${dis ? ' disabled' : ''}>Save</button></div>`));
     const server = set('Server', o.server ? 'Checked while this tab is open' : 'An update of this launcher adds it', `<b class="${o.up === false ? 'warn' : ''}">${!o.server ? 'Not open yet' : o.up ? (o.news?.open === false ? 'Closed for now' : 'Online') : o.up === false ? 'Not answering' : 'Checking...'}</b>`);
     const edited = o.edited ? `<p class="pp err">Your game has roster edits. Every player online needs the same roster: the game starts offline until you put back the game's roster on the Roster tab.</p>` : '';
     const how = '<p class="pp"><b>In the game:</b> open Online, then Versus or Shootout, and pick the same options as the other player. The first time, EA\'s user agreement appears once.</p>';
     const state = o.now ? (o.now.on ? 'NHL 24 is running and connects by itself' : `NHL 24 is running offline${o.now.why ? `: ${esc(o.now.why)}` : ''}`) : S.running ? 'NHL 24 is running' : null;
-    const foot = o.one ? `<div class="foot"><span class="hint">${state ?? (!o.name ? 'Save your player name, then press Play NHL 24' : o.off ? 'Online play is turned off' : o.mod ? (o.news?.mods?.length ? `The game starts offline: ${esc(o.mod)}. See the Mods tab` : 'Your game has a mod package in it: it starts offline until you remove it on the Mods tab') : o.edited ? 'The game starts offline because of your roster edits' : o.up === false ? 'The server is not answering: the game would start offline' : onlineClosed() ? 'Online play is closed for now: the game would start offline' : S.mod?.in ? `Press Play NHL 24, the game signs in by itself. You meet players who also have ${esc(S.mod.in.name)} ${esc(S.mod.in.version)}${S.mod.gameplay ? (S.gameplay ? ' with its gameplay changes' : ' without its gameplay changes') : ''}` : 'Press Play NHL 24, the game signs in by itself')}</span></div>`
+    const foot = o.one ? `<div class="foot"><span class="hint">${state ?? (!o.name ? (A.only() ? 'Sign in with CrossCrease, then press Play NHL 24' : 'Save your player name, then press Play NHL 24') : o.off ? 'Online play is turned off' : o.mod ? (o.news?.mods?.length ? `The game starts offline: ${esc(o.mod)}. See the Mods tab` : 'Your game has a mod package in it: it starts offline until you remove it on the Mods tab') : o.edited ? 'The game starts offline because of your roster edits' : o.up === false ? 'The server is not answering: the game would start offline' : onlineClosed() ? 'Online play is closed for now: the game would start offline' : S.mod?.in ? `Press Play NHL 24, the game signs in by itself. You meet players who also have ${esc(S.mod.in.name)} ${esc(S.mod.in.version)}${S.mod.gameplay ? (S.gameplay ? ' with its gameplay changes' : ' without its gameplay changes') : ''}` : 'Press Play NHL 24, the game signs in by itself')}</span></div>`
       : `<div class="foot"><span class="hint">${state ?? (!o.server ? 'The server is not open yet. An update of ICEHOUSE switches online play on' : S.engine.id !== S.main_id ? 'The game starts offline with this engine. Choose nhl24pc on the Play tab to play online' : 'The game starts offline: online play needs the newest nhl24pc. See the About tab')}</span></div>`;
     const more = chel();
-    return `<div class="page p-multi${more ? ' two' : ''}"><div class="col">${card('Online play', S.running ? 'Close NHL 24 to change these' : '', news() + name + server + (o.one ? set('Always start offline', 'For when you do not want to sign in', tg('data-pref="online_off"', o.off, 'Always start offline', dis)) : '') + edited + how + foot)}${more ? `</div><div class="col">${more}` : ''}${o.news?.crosscrease ? card('CrossCreaseNet', '', set('Friends network', 'Needs a verified Ice House account, and a CrossCrease ID on this PC', '<div class="row"><button class="btn s" data-act="link_crosscrease">Link my CrossCrease ID</button><button class="btn s" data-link="crosscreasenet">About</button></div>')) : ''}${card('Something went wrong?', '', set('Make a report', 'Close the game first. A zip with the logs and settings, without your name, folders or sign-in. Send it to the person who runs the server.', act('make_report', 'Make a report', 'btn s', S.running)))}</div></div>`;
+    return `<div class="page p-multi${more ? ' two' : ''}"><div class="col">${card('Online play', S.running ? 'Close NHL 24 to change these' : '', news() + name + server + (o.one ? set('Always start offline', 'For when you do not want to sign in', tg('data-pref="online_off"', o.off, 'Always start offline', dis)) : '') + (o.news?.live ? set('Hide my name in live matches', 'Others then see your team or "A player". It counts from the next time you press Play', tg('data-pref="hide_name"', o.hide_name, 'Hide my name in live matches', dis)) : '') + edited + how + foot)}${live()}${more ? `</div><div class="col">${more}` : ''}${card('Something went wrong?', '', set('Make a report', 'Close the game first. A zip with the logs and settings, without your name, folders or sign-in. Send it to the person who runs the server.', act('make_report', 'Make a report', 'btn s', S.running)))}</div></div>`;
   },
+  friends: () => F.page(),
   mods() {
     if (!S.mod) return `<div class="page"><section class="card soon"><h2>Mods</h2><p>${ready() ? 'Mods only go into a game folder that is called game.' : 'Set up NHL 24 on the Play tab first. Then you can put a mod in your game here.'}</p></section></div>`;
     const dis = held(), m = S.mod, now = m.in, g = S.mod_get, o = m.online, j = S.job?.kind.startsWith('mod') ? S.job : null, out = j?.kind === 'mod_out';
@@ -299,6 +308,7 @@ function top() {
 }
 function draw(force) {
   if (!S) return;
+  if (tab === 'friends' && !F.on()) tab = 'multi';
   if (waitKey && (tab !== 'ctl' || lock())) waitKey = null;
   top(); tools();
   const { elapsed, ...rest } = S, key = JSON.stringify([tab, rest]);
@@ -306,7 +316,7 @@ function draw(force) {
   if (!force && document.activeElement && document.activeElement.matches('main select, main input[type=range]')) return;   // not under the player's hand
   shown = key;
   const main = $('#main'), html = P[tab]();
-  patch($('#tabs'), TABS.map(([id, n]) => `<button class="tab${tab === id ? ' on' : ''}" role="tab" aria-selected="${tab === id}" data-go="${id}">${n}</button>`).join(''));
+  patch($('#tabs'), tabs().map(([id, n]) => `<button class="tab${tab === id ? ' on' : ''}" role="tab" aria-selected="${tab === id}" data-go="${id}">${n}${id === 'friends' && F.news() ? ` (${F.news()})` : ''}</button>`).join(''));
   if (main.dataset.tab === tab) patch(main, html); else { main.innerHTML = html; main.dataset.tab = tab; }
 }
 
@@ -324,7 +334,7 @@ async function call(name, ...args) {
   await refresh(true);
   return r || {};
 }
-const DONE = { link_crosscrease: 'Your CrossCrease ID is linked', backup_now: 'Your saves are backed up', reset_keys: 'The keys are back to the defaults', check_engine: 'Checked', mod_check: 'Checked', restore: 'The save is back', copy_saves: 'The saves are copied', set_rosters_aside: 'The game uses its own roster again. Your custom one is in the newest backup.' };
+const DONE = { backup_now: 'Your saves are backed up', reset_keys: 'The keys are back to the defaults', check_engine: 'Checked', mod_check: 'Checked', restore: 'The save is back', copy_saves: 'The saves are copied', set_rosters_aside: 'The game uses its own roster again. Your custom one is in the newest backup.' };
 async function doAct(name, value) {
   if (name === 'restore') return restoreBox();
   if (name === 'runs') return runsBox();
@@ -360,6 +370,11 @@ let told = false;
 function customBox() {
   told = true;
   box('You have a custom roster', '<p>It was made in the game (Rosters, or a change in Edit Lines). NHL 24 plays with it, so what you change here does not show in the game.</p><p>ICEHOUSE can take it out of your saves, and the game uses its own roster with your ICEHOUSE edits. A backup is made first: Restore a save brings the custom roster back.</p>', `<button class="btn main" data-aside${held() ? ' disabled' : ''}>Use the ICEHOUSE roster</button>`);
+}
+let lookedLive = 0;
+function liveLook() {                       // the matches on the server, every five seconds while they can be seen
+  if (tab !== 'multi' || !S || S.running || document.hidden || Date.now() - lookedLive < 5000) return;
+  lookedLive = Date.now(); pywebview.api.live_look().then(() => refresh(true));
 }
 let typed = null, looked = 0;           // a player name that is not saved yet; when the server was asked
 async function saveName() { const r = await call('online_name', $('#oname').value); if (!r.error) { typed = null; say('Your player name is saved'); draw(true); } }
@@ -440,6 +455,6 @@ addEventListener('click', (e) => { const t = e.target.closest('[data-add]'); if 
 addEventListener('input', (e) => { if (e.target.type === 'range') { const r = e.target, unit = r.dataset.dead ? '' : '%'; r.style.setProperty('--f', 100 * (r.value - r.min) / (r.max - r.min) + '%'); r.nextElementSibling.textContent = r.value + unit; } });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#modal').hidden) closeBox(); });
 for (const kind of ['mouseover', 'focusin']) addEventListener(kind, (e) => { const m = e.target.closest?.('.mi'); if (m && +m.dataset.menu !== menu) { menu = +m.dataset.menu; document.querySelectorAll('.mi').forEach((x) => x.classList.toggle('on', x === m)); } });
-const begin = () => { refresh(true); setInterval(() => refresh().then(look).catch(() => {}), 1000); };
+const begin = () => { refresh(true); setInterval(() => refresh().then(() => { look(); liveLook(); F.poll(); }).catch(() => {}), 1000); };
 if (window.pywebview?.api?.state) begin(); else addEventListener('pywebviewready', begin, { once: true });
 }
