@@ -1317,10 +1317,11 @@ class Api:
         """The end of a run's log for the page, without the player's name and folders: it gets pasted into Discord."""
         if name not in [r["log"] for r in self._runs(config.load(self._root)) if r["log"]]:
             raise ValueError("That log is not there any more.")
-        text = report.tail(os.path.join(self._root, "logs", name), 60_000)
+        path, most = os.path.join(self._root, "logs", name), 60_000
+        text = report.tail(path, most)
         if text is None:
             raise ValueError("Windows did not let ICEHOUSE read that log.")
-        return {"text": report.scrub(text, self._folders())}
+        return {"text": report.scrub(text, self._folders()), "cut": os.path.getsize(path) > most}
 
     def _folders(self):
         return {"game folder": self._game_dir(), "ICEHOUSE folder": self._root, "home": os.path.expanduser("~"),

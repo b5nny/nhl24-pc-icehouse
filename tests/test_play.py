@@ -179,8 +179,12 @@ def test_runs_logs_and_priority(ready, root, monkeypatch):
     runs = ready.state()["runs"]
     assert "priority=AboveNormal" in ran(exe) and "diag=1" in ran(exe)
     assert len(runs) == 5 and [bool(r["log"]) for r in runs] == [True] * 3 + [False] * 2 and all(r["log"].startswith("Har_bor-20") for r in runs[:3])
-    text = ready.read_log(runs[0]["log"])["text"]
-    assert "log of" in text and root not in text
+    got = ready.read_log(runs[0]["log"])
+    text = got["text"]
+    assert "log of" in text and root not in text and got["cut"] is False
+    with open(os.path.join(root, "logs", runs[0]["log"]), "ab") as f:
+        f.write(b"x" * 60_000)
+    assert ready.read_log(runs[0]["log"])["cut"] is True                          # the page says that the start is missing
     for name in ("..\\config.json", "nothing.log", None):
         assert ready.read_log(name)["error"]
 

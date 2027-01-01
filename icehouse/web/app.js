@@ -409,7 +409,8 @@ async function gfxBox() {
 addEventListener('click', async (e) => { if (!e.target.closest('[data-gfxapply]')) return; const px = (n) => Math.round(n * devicePixelRatio / 2) * 2; const r = await call('graphics_apply', px(screen.width), px(screen.height)); if (!r.error) { closeBox(); say('Graphics settings changed. They count the next time you press Play'); } });
 async function logBox(name) {
   const r = await call('read_log', name); if (r.error) return;
-  box('Log of that run', '<p>The newest lines are at the end. Your name and folders are taken out.</p><pre class="log" tabindex="0"></pre>', '<button class="btn main" data-copylog>Copy</button>');
+  const part = r.cut ? '<b class="warn">This is only the end of the log, and Copy takes only this part.</b> To send a log to someone, make a report: it has much more of your last two runs. ' : '';
+  box('Log of that run', `<p>${part}The newest lines are at the end. Your name and folders are taken out.</p><pre class="log" tabindex="0"></pre>`, `<button class="btn${r.cut ? '' : ' main'}" data-copylog>Copy</button>${act('make_report', 'Make a report', r.cut ? 'btn main' : 'btn', S.running)}`);
   const p = $('#modal pre'); p.textContent = r.text; p.scrollTop = p.scrollHeight;
 }
 const copyButtons = (from) => from.map((x) => `<button class="btn" data-copy="${esc(x.id)}"${held() ? ' disabled' : ''}>Copy from ${esc(x.name)}</button>`).join('');
