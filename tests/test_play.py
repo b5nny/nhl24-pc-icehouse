@@ -166,19 +166,19 @@ def test_a_custom_roster_can_be_set_aside(ready, root):
 
 
 def test_runs_logs_and_priority(ready, root, monkeypatch):
-    monkeypatch.setattr(launch, "CRASHES", 2)
+    monkeypatch.setattr(launch, "KEPT", 3)
+    config.update(root, online_name="Har_bor")
     exe = engines.main_exe(root)
     config.update(root, last_run={"seconds": 9, "code": 0, "ended": 1}, played=9)       # from before there was a list
     assert [r["seconds"] for r in ready.state()["runs"]] == [9]
     assert ready.set_priority("realtime")["error"] and ready.set_priority("higher") == {} and ready.set_pref("diag", True) == {}
-    for n in range(2, launch.CRASHES + 4):
+    for n in range(2, 6):
         how(exe, 0, 3)
         assert ready.play() == {}
         wait(lambda: len(ready.state()["runs"]) == n and not ready.state()["running"])
-        time.sleep(1.05)                            # a log's name has seconds in it
     runs = ready.state()["runs"]
     assert "priority=AboveNormal" in ran(exe) and "diag=1" in ran(exe)
-    assert len(runs) == launch.CRASHES + 3 and [bool(r["log"]) for r in runs] == [True] * launch.CRASHES + [False] * 3
+    assert len(runs) == 5 and [bool(r["log"]) for r in runs] == [True] * 3 + [False] * 2 and all(r["log"].startswith("Har_bor-20") for r in runs[:3])
     text = ready.read_log(runs[0]["log"])["text"]
     assert "log of" in text and root not in text
     for name in ("..\\config.json", "nothing.log", None):
@@ -213,15 +213,51 @@ def test_frame_rate_limit(ready, root):
     assert ready.state()["engine"]["settings"]["cap"] == 120
 
 
-def test_the_last_runs_keep_their_logs(tmp_path):
+def test_logs_have_the_player_and_the_time_in_their_name(tmp_path):
+    at, folder = time.mktime((2026, 12, 31, 19, 13, 5, 0, 0, -1)), str(tmp_path)
+    assert launch.named("b5nny", at, folder) == "b5nny-2026-12-31-1913.log"
+    (tmp_path / "b5nny-2026-12-31-1913.log").write_text("")
+    assert launch.named("b5nny", at, folder) == "b5nny-2026-12-31-1913-2.log" and launch.named("b5nny", at, folder, "-report.zip") == "b5nny-2026-12-31-1913-report.zip"
+    for name in ("", None, "???", "__"):
+        assert launch.named(name, at, folder) == "player-2026-12-31-1913.log"
+    assert launch.named("..\\a b:c/CON", at, folder) == "a_b_c_CON-2026-12-31-1913.log" and len(launch.named("x" * 99, at, folder)) == 44
+
+
+def test_old_logs_make_room(tmp_path, monkeypatch):
     log = tmp_path / launch.LOG
-    for i in range(launch.KEPT + 2):
+    for name in ("roster-tools.log", "mine.txt", "b5nny-2026-12-31-1913-report.zip"):
+        (tmp_path / name).write_text("stays")
+    monkeypatch.setattr(launch, "KEPT", 4)
+    names = ["crash-20261229-221943.log", "run-20261229-221943.log"] + [f"b5nny-2026-12-31-19{i:02}.log" for i in range(5)]
+    for i, name in enumerate(names):
         log.write_text(str(i))
         os.utime(log, (1_700_000_000 + i * 60,) * 2)
-        launch.keep_run_log(str(tmp_path), str(log))
-    kept = sorted(p for p in tmp_path.iterdir() if p.name.startswith("run-"))
-    assert [p.read_text() for p in kept] == [str(i) for i in range(2, launch.KEPT + 2)]
-    launch.keep_run_log(str(tmp_path), str(tmp_path / "gone.log"))      # nothing to copy is no reason to stop the game
+        assert launch.keep_log(str(tmp_path), name)
+    there = lambda: {p.name for p in tmp_path.iterdir()} - {"roster-tools.log", "mine.txt", "b5nny-2026-12-31-1913-report.zip", launch.LOG}
+    assert there() == set(names[-4:]) and (tmp_path / names[-1]).read_text() == "6" and len(list(tmp_path.iterdir())) == 8
+    log.write_text("other")
+    assert launch.keep_log(str(tmp_path), names[-1]) and (tmp_path / names[-1]).read_text() == "6"       # never written over
+    monkeypatch.setattr(launch, "KEPT_BYTES", 0)
+    launch.keep_log(str(tmp_path), names[-1])
+    assert there() == {names[-1]}
+    log.unlink()
+    assert launch.keep_log(str(tmp_path), "b5nny-2027-01-01-0000.log") is False       # nothing to copy is no reason to stop the game
+
+
+def test_no_sign_in_stays_in_a_log(tmp_path):
+    log, secret, token = tmp_path / launch.LOG, "0123456789abcdef" * 2, "Abc-_9" * 7
+    keep = b"[Tty] AUTHEN:Har_bor\r\n\xff\xfe not text\npresence of Har_bor\n"
+    log.write_bytes(keep + f'value: "nhl24_at_{secret}",\nnhl24_blazecode_{secret} nhl24_code_{secret}\ncode = \'AUTHEN:{token}\', issuer_id\nAuthorization: Bearer {token}'.encode())
+    os.utime(log, (1_700_000_000,) * 2)
+    old = tmp_path / "crash-20261231-191500.log"
+    old.write_text("nhl24_rt_" + secret)
+    assert launch.keep_log(str(tmp_path), "Har_bor-2026-12-31-1913.log")
+    kept = tmp_path / "Har_bor-2026-12-31-1913.log"
+    for path in (log, kept, old):
+        assert secret.encode() not in path.read_bytes() and token.encode() not in path.read_bytes()
+    assert kept.read_bytes().startswith(keep) and b"issuer_id" in kept.read_bytes() and int(kept.stat().st_mtime) == 1_700_000_000
+    assert not list(tmp_path.glob("*.tmp"))
+    launch.clean(str(tmp_path / "gone.log"))
 
 
 def test_a_graphics_driver_error_is_noticed(ready, root, monkeypatch):
@@ -233,7 +269,7 @@ def test_a_graphics_driver_error_is_noticed(ready, root, monkeypatch):
     assert ready.play() == {}
     wait(lambda: ready.state()["last_run"])
     last = ready.state()["last_run"]
-    assert last["code"] == 0 and last["driver"] == "nvlddmkm 13, 153" and last["log"].startswith("crash-")       # it closed without a code
+    assert last["code"] == 0 and last["driver"] == "nvlddmkm 13, 153" and last["log"].startswith("player-20")       # it closed without a code
     assert began - 3 < asked[0] <= time.time()                                                # only errors of this run count
     monkeypatch.setattr(launch, "_driver_events", lambda since: "Access is denied.")
     assert launch.driver_error(0) is None

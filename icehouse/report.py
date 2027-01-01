@@ -1,5 +1,6 @@
 """A zip for asking for help: versions, settings and the last logs. It is only written to the logs folder; the player looks
-at it and sends it. Sign-in tokens and the names of the player, the PC and their folders are taken out of every file. No saves, no game files."""
+at it and sends it. Sign-in tokens, the names of the Windows user and the PC, and their folders are
+taken out of every file. Its own name has the online name, so that whoever gets it knows whose it is. No saves, no game files."""
 import json
 import os
 import platform
@@ -7,17 +8,13 @@ import re
 import time
 import zipfile
 
-TAIL = 60_000_000        # a whole online match: the game writes over 1 MB a minute, and it zips well
-# Online sign-in, as the game prints it
-SECRETS = ((re.compile(r"\bnhl24_(at|rt|idt|code)_[A-Za-z0-9._~+/=-]+"), r"<sign-in \1>"),
-           (re.compile(r"(?i)\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}"), r"\1 <removed>"),
-           (re.compile(r"(?i)(session_?(?:id|key|token)[\"']?\s*[:=]\s*[\"']?)[A-Za-z0-9._~+/=-]{8,}"), r"\1<removed>"))
+from . import launch
 
+TAIL = 60_000_000        # a whole online match: the game writes over 1 MB a minute, and it zips well
 
 def scrub(text, folders):
     """Sign-in tokens go first. folders: {token: path}. The longest path goes first, then the user's and the PC's name."""
-    for pattern, instead in SECRETS:
-        text = pattern.sub(instead, text)
+    text = launch.no_sign_in(text)
     for token, path in sorted(folders.items(), key=lambda f: -len(f[1] or "")):
         if path and len(path) > 3:
             p = r"[\\/]+".join(map(re.escape, re.split(r"[\\/]+", path.rstrip("\\/"))))
@@ -38,10 +35,11 @@ def tail(path, size=TAIL):
         return None
 
 
-def make(root, facts, logs, folders):
+def make(root, facts, logs, folders, player=""):
     """facts: plain values for report.txt. logs: {name in the zip: path}. Returns the zip's path."""
     os.makedirs(os.path.join(root, "logs"), exist_ok=True)
-    path = os.path.join(root, "logs", time.strftime("ICEHOUSE-report %Y-%m-%d %H.%M.%S.zip"))
+    logs_dir = os.path.join(root, "logs")
+    path = os.path.join(logs_dir, launch.named(player, time.time(), logs_dir, "-report.zip"))
     folders = {**folders, "home": os.path.expanduser("~")}
     facts = {"time": time.strftime("%Y-%m-%d %H:%M"), "windows": platform.platform(), **facts}
     with zipfile.ZipFile(path + ".tmp", "w", zipfile.ZIP_DEFLATED) as z:

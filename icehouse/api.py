@@ -1049,7 +1049,7 @@ class Api:
             patch, self._chel_out = chel.add(self._root, prefs, patch or engines.patch_file(engine))
             self._played, self._signed = engine["name"], {"on": on, "why": why}
             self._game.start(engines.command(engine, self._eboot(), patch), engines.environment(engine, config.load(self._root)),
-                             self._priority(config.load(self._root)))
+                             self._priority(config.load(self._root)), online.status(self._root)["name"])
         if config.load(self._root)["hide"] and self._window:
             self._window.hide()
 
@@ -1059,6 +1059,9 @@ class Api:
                 online.back(self._root)            # first: remember can take seconds, and the next Play changes these settings again
             finally:
                 launch.remember(self._root, seconds, code, self._played)
+                engine = engines.chosen(self._root)
+                if engine["name"] == self._played and engines.beside(engine):
+                    launch.clean(os.path.join(engines.user_dir(engine), "log", "shad_log.txt"))         # the engine's own copy of the log
         finally:
             if self._window and not self._closed.is_set():
                 self._window.show()
@@ -1359,10 +1362,11 @@ class Api:
         facts["Ones Now and World of CHEL"] = state["chel"]
         facts["roster tools"] = {**state["tools"], "build": roster.known_build()}
         logs, user = os.path.join(self._root, "logs"), engines.user_dir(engine)
-        files = {name: os.path.join(logs, name) for name in (launch.LOG, launch.LOG_PREVIOUS, "roster-tools.log")}
+        prefs = config.load(self._root)
+        files = {prefs.get(key) or name: os.path.join(logs, name) for key, name in (("log_name", launch.LOG), ("log_before", launch.LOG_PREVIOUS), ("", "roster-tools.log"))}
         if not state["engine"]["shared"]:          # the shared folder's log may be from another game
             files["engine.log"] = os.path.join(user, "log", "shad_log.txt")
-        path = report.make(self._root, facts, files, self._folders())
+        path = report.make(self._root, facts, files, self._folders(), online.status(self._root)["name"])
         if self._window:
             os.startfile(logs)
         return {"name": os.path.basename(path)}

@@ -159,6 +159,7 @@ def test_the_report_names_nobody(ready, root, monkeypatch, tmp_path):
     name = ready.make_report()["name"]
     with zipfile.ZipFile(os.path.join(root, "logs", name)) as z:
         texts = {n: z.read(n).decode() for n in z.namelist()}
+    assert name.startswith("player-20") and name.endswith("-report.zip")
     assert set(texts) == {"report.txt", "last-run.log"} and '"kind": "nhl24pc"' in texts["report.txt"]
     for text in texts.values():
         for private in ("Robin", "robin", "ROBINS", "someone", str(tmp_path), "my pkgs"):

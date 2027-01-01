@@ -36,10 +36,40 @@ static class Ratings
         harmony.Patch(M("Skaters"), prefix: H(nameof(SkatersFirst)), postfix: H(nameof(SkatersLast)));
         harmony.Patch(M("GoaliesAsync"), prefix: H(nameof(GoaliesFirst)), postfix: H(nameof(GoaliesLast)));
         harmony.Patch(M("Weeks"), postfix: H(nameof(SameFormula)));
+        harmony.Patch(M("Apply"), postfix: H(nameof(SecondCopies)));
         foreach (var n in new[] { "Limit", "XFactorPass" }) harmony.Patch(M(n), prefix: H(nameof(Compare)), finalizer: H(nameof(Compared)));
     }
 
     static void Today(DateTime today) => day = today;
+
+    // ---- a mod can have a team twice, with its players once more under other numbers (Center Ice 2026.12.22: Utah and Colorado)
+    /// <summary>ICEHOUSE rates each man once. Whoever has his name, hand and month of birth and is not rated himself is him again, and gets
+    /// the same numbers. Not the day: one of Center Ice's copies has another. X-Factors stay as they are.</summary>
+    static void SecondCopies(T3Db __0, WeeklyResult __1)
+    {
+        if (__0.Table("exhibitionplayerbiotable") is not { } bio) return;
+        T3Field F(T3Table t, string n) => t.Fields.FirstOrDefault(f => f.Name == n);
+        var who = new[] { "firstname", "lastname", "handedness", "year", "month" }.Select(n => F(bio, n)).ToArray();
+        if (who.Contains(null) || F(bio, "game_id") == null) return;
+        var men = RosterHealth.Rows(__0, bio).Select(r => (Id: RosterHealth.Int(__0, bio, r, "game_id"),
+            Who: string.Join('|', who.Select(f => Convert.ToString(__0.Get(bio, r, f))?.Trim().ToLowerInvariant())))).ToList();
+        var rated = __1.Players.Where(p => p.Set is { Count: > 0 }).GroupBy(p => p.GameId).ToDictionary(g => g.Key, g => g.First());
+        var all = __1.Players.Select(p => p.GameId).ToHashSet();
+        var of = men.Where(m => rated.ContainsKey(m.Id)).GroupBy(m => m.Who).Where(g => g.Count() == 1).ToDictionary(g => g.Key, g => g.First().Id);
+        var again = men.Where(m => !all.Contains(m.Id) && of.ContainsKey(m.Who)).GroupBy(m => m.Id).ToDictionary(g => g.Key, g => of[g.First().Who]);
+        if (again.Count == 0) return;
+        foreach (var name in new[] { "exhibitionskaterai", "exhibitiongoalieai" })
+        {
+            if (__0.Table(name) is not { } t) continue;
+            var row = new Dictionary<int, int>();
+            foreach (int r in RosterHealth.Rows(__0, t)) row[RosterHealth.Int(__0, t, r, "game_id")] = r;
+            using (__0.Batch())
+                foreach (var (copy, first) in again)
+                    if (row.TryGetValue(copy, out int to) && row.TryGetValue(first, out int from))
+                        foreach (var f in t.Fields)
+                            if (rated[first].Set.ContainsKey(f.Name) && f.Name is not (['x', 's' or 'z', ..]) && !Equals(__0.Get(t, from, f), __0.Get(t, to, f))) __0.Set(t, to, f, __0.Get(t, from, f));
+        }
+    }
 
     // ---- the first list ICEHOUSE lays over the game's ratings is the score itself
     static bool seen;
