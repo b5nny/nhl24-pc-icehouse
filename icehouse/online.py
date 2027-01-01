@@ -369,6 +369,33 @@ def offline(root, engine):
         config.write_json(mine, {**_read(mine), "enabled": False})
 
 
+def _first_users():
+    """What the engine itself writes to users.json on its first start (user_manager.cpp, CreateDefaultUsers)."""
+    return {"Users": {"commit_hash": "", "user": [
+        {"np_age": 30, "np_country": "us", "np_date_of_birth": "1994-01-01", "np_language": "en", "player_index": i, "shadnet_email": "", "shadnet_enabled": False,
+         "shadnet_npid": "", "shadnet_password": "", "shadnet_token": "", "user_color": i, "user_id": 999 + i, "user_name": "shadPS4" + (f"-{i}" if i > 1 else "")}
+        for i in (1, 2, 3, 4)]}}
+
+
+def profile(root, engine):
+    """The saved player name is the name of the engine's first player too, so the game shows it offline as well. The saves belong to
+    the player's number, 1000, and stay where they are. A name that the player gave the engine elsewhere is kept. Before the
+    engine's first start there is no file yet: then it gets the one that the engine would make."""
+    name, path = status(root)["name"], os.path.join(engines.user_dir(engine), "users.json")
+    if engine["kind"] != engines.MAIN or engine["own"] or not name:
+        return
+    data = _read(path) if os.path.exists(path) else _first_users()
+    users = data.get("Users", {}).get("user") if isinstance(data.get("Users"), dict) else None
+    first = next((u for u in users if isinstance(u, dict) and u.get("user_id") == 1000), None) if isinstance(users, list) else None
+    if not first or first.get("user_name") not in ("shadPS4", name, config.load(root).get("profile_name")):
+        return
+    if first["user_name"] != name:
+        first["user_name"] = name
+        config.write_json(path, data)
+    if config.load(root).get("profile_name") != name:
+        config.update(root, profile_name=name)
+
+
 def prepare(root):
     """Write icehouse_online.json, user\\patches\\nhl24.xml and the three settings the online engine needs."""
     install(root)

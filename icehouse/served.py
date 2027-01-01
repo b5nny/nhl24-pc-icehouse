@@ -81,6 +81,12 @@ def read(data):
     return list(players.values())
 
 
+def values(players):
+    """The list as the roster tools take it: the new values of every player. Moves are not in it, they need more than a number."""
+    men = [{"id": p["id"], "name": p["name"], "set": {f: new for f, _, new in p["changes"] if f != "team"}} for p in players]
+    return [m for m in men if m["set"]]
+
+
 def _weight(p):
     of = {f: (a, b) for f, a, b in p["changes"]}
     a, b = of.get("skill_overall", (0, 0))

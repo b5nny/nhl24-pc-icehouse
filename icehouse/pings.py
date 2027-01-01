@@ -77,7 +77,9 @@ class Pings:
         targets = {"home": home, **relays} if relays and ipv4(home) else None
         with self._lock:
             if targets != self._of:
-                self._of, self._ms, self._at = targets, {}, 0
+                was = self._of or {}                   # a relay came or went: what is known of the others still counts
+                self._ms = {name: ms for name, ms in self._ms.items() if targets and targets.get(name) == was.get(name)}
+                self._of, self._at = targets, 0
             if not targets or self._busy or self._at and time.monotonic() - self._at < FRESH_S:
                 return
             self._busy = True
