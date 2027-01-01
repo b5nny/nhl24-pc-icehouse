@@ -71,7 +71,7 @@ def test_the_page_gets_the_roster_of_this_game(ready, monkeypatch):
     monkeypatch.setattr(online, "_body", lambda *a, **k: ROWS)
     assert ready.online_changes()["total"] == 2
     monkeypatch.setattr(api.mods, "inside", lambda root: None)
-    assert ready._served_here() == {"one": None, "mod": None, "rules": None} and "no list" in ready.online_changes()["error"]
+    assert ready._served_here() == {"one": None, "mod": None, "rules": None, "taken": None} and "no list" in ready.online_changes()["error"]
     del news["roster_info"]
     ready.online_look()
     assert ready._served_here() is None and ready.state()["online"]["roster"] is None

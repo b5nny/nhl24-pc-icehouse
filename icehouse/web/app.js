@@ -125,7 +125,9 @@ function served() {
     + kv('For', esc(r.mod || 'NHL 24 without a mod')) + kv('Teams and lines', yes(o.lines, 'Updated', 'As in the game')) + kv('Ratings', yes(o.ratings, 'Weekly ratings', 'As in the game'))
     + kv('X-Factors', yes(o.xfactors, 'On', 'Off for everyone')) + (o.sticks ? kv('Sticks and skates', 'Real setups') : '');
   const rules = r.rules ? `<details class="rules"${rulesOpen ? ' open' : ''}><summary>Match rules</summary>${r.rules.list.map(([a, b]) => kv(esc(a), esc(b))).join('')}${r.rules.choose ? '<p class="pp">What both players pick in the game counts instead.</p>' : ''}</details>` : '';
-  return card('Online roster', 'The same for every player with your version', body + rules, 'served');
+  const take = o.list ? (r.taken ? set('Offline too', `The ratings of ${esc(new Date(r.taken + 'T12:00').toLocaleDateString([], { dateStyle: 'long' }))} are in your game. Put back the game's roster, on the Roster tab, takes them out.`, '')
+    : set('Offline too', 'Puts these ratings into your own game. For teams and lines, press Update my game on the About tab afterwards.', `<button class="btn s" data-take${held() ? ' disabled' : ''}>Use offline too</button>`)) : '';
+  return card('Online roster', 'The same for every player with your version', body + take + rules, 'served');
 }
 let seek = 0, rulesOpen = false;
 addEventListener('toggle', (e) => { if (e.target.matches?.('.rules')) rulesOpen = e.target.open; }, true);
@@ -320,7 +322,7 @@ function top() {
   const j = S.job, run = S.running, b = $('#play'), p = j ? share(j) : null, off = !ready() || !S.engine.installed || held();
   b.disabled = !!off; b.className = 'play' + (run ? ' running' : '');
   const two = $('#offline'); two.hidden = run || !!j || !both(); two.disabled = !!off;
-  patch(b, run ? `Playing${S.mine ? ' ' + clock(S.elapsed) : ''}` : j ? `${S.main_installed && j.kind === 'engine' || j.kind.startsWith('mod') ? 'Working' : 'Installing'}${p === null ? '' : ` ${p}%`}` : `${off ? '' : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3l15 9-15 9z"/></svg>'}${both() ? 'Play online' : S.online.one && S.online.off ? 'Play offline' : 'Play NHL 24'}`);
+  patch(b, run ? `Playing${S.mine ? ' ' + clock(S.elapsed) : ''}` : j ? `${S.main_installed && j.kind === 'engine' || j.kind.startsWith('mod') || j.kind === 'roster' ? 'Working' : 'Installing'}${p === null ? '' : ` ${p}%`}` : `${off ? '' : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3l15 9-15 9z"/></svg>'}${both() ? 'Play online' : S.online.one && S.online.off ? 'Play offline' : 'Play NHL 24'}`);
   patch($('#ver'), `ICEHOUSE ${esc(S.version)}`);
   patch($('#status'), note ? `<span class="${note.bad ? 'err' : 'ok'}">${esc(note.text)}</span>` : TOOLS.includes(tab) && open() && toolStatus?.text ? `<span class="${{ bad: 'err', error: 'err', caution: 'warn', warning: 'warn', good: 'ok' }[toolStatus.tone] || ''}">${esc(toolStatus.text)}</span>`
     : S.tools.busy ? 'ICEHOUSE is changing the rosters in your game'
@@ -406,6 +408,10 @@ function look() {                           // is the server there, and open? Tw
   looked = Date.now(); pywebview.api.online_look().then(() => refresh(true));
 }
 addEventListener('input', (e) => { if (e.target.id === 'oname') typed = e.target.value; if (e.target.id === 'chfind') changes(e.target.value); });
+addEventListener('click', (e) => {
+  if (e.target.closest('[data-take]')) box('Use the online ratings offline too?', "<p>They go into your own game, for offline play. All five roster files are written, read back and checked, which takes a few minutes. Ratings of these players that you changed yourself are replaced. Put back the game's roster takes them out again.</p>", '<button class="btn main" data-takeyes>Put them in</button>');
+  if (e.target.closest('[data-takeyes]')) { closeBox(); call('online_take'); }
+});
 addEventListener('click', (e) => { const t = e.target.closest('[data-changes]'); if (t) changes($('#chfind')?.value || '', +t.dataset.changes || 40); });
 addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'oname') saveName(); });
 async function modBox(name) {

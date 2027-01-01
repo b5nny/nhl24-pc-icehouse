@@ -184,6 +184,7 @@ class Api:
             if prefs["auto_rosters"]:
                 self._tools.call("update_check")
             if prefs["auto_ratings"] and roster.week_due(self._tools.slice("ratings")):
+                self._no_week()
                 self._tools.call("ratings_build")
         except ValueError:                         # offline, or the game was started meanwhile: the tab says so
             pass
@@ -675,7 +676,8 @@ class Api:
         if not self._served or not self._served["rosters"]:
             return None
         mod = mods.inside(self._mod_root())
-        return {"one": served.mine(self._served, mod), "mod": mod and f"{mod['name']} {mod['version']}", "rules": self._served["rules"]}
+        return {"one": served.mine(self._served, mod), "mod": mod and f"{mod['name']} {mod['version']}", "rules": self._served["rules"],
+                "taken": config.load(self._root).get("online_taken") if self._edited() else None}
 
     @_answer
     def online_changes(self, find="", most=served.SHOWN):
@@ -685,6 +687,35 @@ class Api:
             return {"error": "The server has no list of changes for your game now."}
         return self._lists.page(one["list"], find, most)
 
+    @_answer
+    def online_take(self):
+        """The player wants the ratings of the server's roster offline too. Teams and lines are not in the server's list."""
+        one = (self._served_here() or {}).get("one")
+        if not one or not one["list"]:
+            raise ValueError("The server has no list of changes for your game now.")
+        self._mod_ready()
+        players = served.values(self._lists.players(one["list"]))
+
+        def work():
+            mine = not self._tools.alive()
+            if mine:
+                self._tools.start(self._mod_root())
+            try:
+                self._until(lambda: (self._tools.slice("rail") or {}).get("loaded"), 180)
+                with self._tools.hold():
+                    self._tools.call("served", [{"made": one["made"], "players": players}])
+                self._until(self._edited, 180)             # the tools read the roster again first
+                config.update(self._root, online_taken=one["made"])
+            finally:
+                if mine:
+                    self._stop_tools()
+        self._start_job("roster", "Putting the online ratings into your game", work)
+
+    def _no_week(self):
+        """Weekly ratings start from the game's own. With the online ratings in the game they would count this season twice."""
+        if config.load(self._root).get("online_taken") and self._edited():
+            raise ValueError("Your game has the ratings of the online roster. Press Put back the game's roster first, then work out your own.")
+
     def _edited(self):
         """The game has roster edits of the launcher's. Only the roster tools know; what they said last is kept."""
         undo = ((self._tools.slice("save") or {}).get("undo") or {}) if self._tools.alive() else None
@@ -693,7 +724,7 @@ class Api:
             return before
         now = bool(undo.get("enabled"))
         if now != before:
-            config.update(self._root, roster_edited=now or None)
+            config.update(self._root, roster_edited=now or None, **({} if now else {"online_taken": None}))
         return now
 
     def _edits_stop(self):
@@ -1146,6 +1177,8 @@ class Api:
                 with self._lock:
                     self._free()
                     held.enter_context(self._tools.hold())
+            if name == "ratings_build":
+                self._no_week()
             result = self._tools.call(name, args)
             if name == "xfactors" or name in ("undo_saves", "ratings_undo"):      # a mod that goes in later gets the same
                 config.update(self._root, xfactors_off=name == "xfactors" and bool(args[0]))

@@ -47,6 +47,10 @@ def work(m):
         return send({"id": m["id"], "result": {"players": 1, "sheets": [{"name": "Players", "rows": [["ID", "Name"], [7, "é"]]}]}})
     if name == "sheet_in":
         return send({"id": m["id"], "result": {"players": 1, "got": args[0]}})
+    if name == "served":
+        push(got=args, save={"edits_count": 0, "undo": {"enabled": True}})
+    if name == "undo_saves":
+        push(save={"edits_count": 0, "undo": {"enabled": False}})
     if name == "answer":
         answers["q"].set()
     send({"id": m["id"], "result": [name, args]})
