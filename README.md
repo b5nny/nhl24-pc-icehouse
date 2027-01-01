@@ -37,7 +37,7 @@ More in [QUICKSTART](QUICKSTART.md).
 
 **Rosters, by ICEHOUSE**
 - 🏒 Trades, numbers, ratings, X-Factors and every line, saved into the game and read back to check
-- 🚫 X-Factors off for every player with one switch, and back with one click. New, tried on a copy of the game's files but not in a match yet. Weekly ratings while it is on are not tested yet
+- 🚫 X-Factors off for every player with one switch, and back with one click. New, tried on a copy of the game's files, also together with a roster update and weekly ratings, but not in a match yet
 - 🔁 Trades of several players at once, and whole rosters edited in Excel
 - ✅ A check for mistakes before every save, and your own edits stay after a roster update
 - 📈 Player ratings from this week's real NHL games, worked out every Monday if you like
@@ -60,6 +60,9 @@ More in [QUICKSTART](QUICKSTART.md).
 - 🧩 Online with a mod, such as the Center Ice mod, when the server allows it. You only meet players with the same mod, version and gameplay setting. New, only tried a little
 - 🏒 Switches for Ones Now and World of CHEL: all arenas and players, no tutorials. Off at first and not tested yet. Only in launchers that came with them
 - 🔗 Sign in with your CrossCrease ID, with friends and chat on a Friends tab, everyone else who is registered, and live matches on the Multiplayer tab. New: each only shows when the server offers it, and signing in is not tried with a real server yet
+- 📋 The Multiplayer tab shows the roster, rating changes and match rules that the server gives everyone. New, not tried with a real server yet
+- 📶 When the server has relays in other places, ICEHOUSE measures your ping to each, so the server can pick the best way for a match. New, not tried with real relays yet
+- 🗂️ Logs and reports carry your player name, the date and the time, and your sign-in is taken out when the game closes. New, not tried after a real match yet
 - 📣 The person who runs the server can close online play and leave a message. The launcher shows it, and the game starts offline until it is open again. New, not tried with the real server yet
 
 ## ⚠️ Known issues

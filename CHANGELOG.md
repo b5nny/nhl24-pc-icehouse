@@ -19,10 +19,10 @@ What changed in each version, for players.
 - Two switches on the Multiplayer tab, not tested yet: unlock all arenas and players in Ones Now, and skip the World of CHEL tutorials. They are off until you turn them on, and only there in launchers that came with them.
 - CrossCreaseNet: sign in on the Multiplayer tab with your CrossCrease ID, and see your friends and chat on the Friends tab, with everyone else who is registered, whether they are playing, and a button to add them. Each is only there when the server offers it.
 - Live matches on the Multiplayer tab: who plays online right now on the Ice House server, when it offers its list, and on CrossCrease's servers for their NHL games. You can hide your own name.
-- Your online sign-in is taken out of the logs themselves as soon as the game closes, not only out of a report. Not tested yet.
-- Logs and reports have the player name, the date and the time in their name, such as Player-2026-12-31-1913.log. Every run keeps its own log as soon as the game closes: the last 20, or 500 MB. Not tested yet.
-- Weekly ratings also reach players that a mod has twice, such as the second Utah and Colorado teams in the Center Ice mod. Not tested yet.
-- Weekly ratings remember what every player started from separately for each mod version. Before, a game with a mod could start from another game's ratings. Not tested yet.
+- Your online sign-in is taken out of the logs themselves as soon as the game closes, not only out of a report. Not tried after a real match yet.
+- Logs and reports have the player name, the date and the time in their name, such as Player-2026-12-31-1913.log. Every run keeps its own log as soon as the game closes: the last 20, or 500 MB. Not tried after a real match yet.
+- Weekly ratings also reach players that a mod has twice, such as the second Utah and Colorado teams in the Center Ice mod. Tried on a copy of the game's files, not in a match yet.
+- Weekly ratings remember what every player started from separately for each mod version. Before, a game with a mod could start from another game's ratings. Tried on a copy of the game's files, not in a match yet.
 - Launchers for the online test get the Update button too. The test server's address stays on the player's PC and is never in a release.
 - Make a report is on the Multiplayer tab too, with the first steps in the game.
 - The engine from the first online test launcher is updated by itself.
