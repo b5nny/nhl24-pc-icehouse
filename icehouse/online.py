@@ -11,7 +11,7 @@ import socket
 import sys
 import zipfile
 
-from . import account, config, download, engines, update
+from . import account, config, download, engines, pings, update
 
 FOLDER = "icehouse-online"
 EXE = "nhl24_new.exe"
@@ -150,6 +150,10 @@ def news(root):
         said["live"] = True
     if data.get("own_rosters") is True:                    # the game takes the server's roster, whatever the player's own one is
         said["own_rosters"] = True
+    if data.get("roster_info") is True:                    # it has a page about the roster it gives every game (served.py)
+        said["roster_info"] = True
+    if relays := pings.sites(data.get("relays")):
+        said["relays"] = relays
     if data.get("accounts") is True:
         said["accounts"] = {"needed": data.get("account_needed") is True}     # whether nobody plays without one
     return said
@@ -174,10 +178,11 @@ def matches(root):
     return sorted(found, key=lambda m: -m["seconds"])
 
 
-def tell(root, mod, hide=None):
+def tell(root, mod, hide=None, ms=None):
     """Say which mod is in the game that starts now: None, or {"name", "version", "gameplay"}. The game itself can't: its roster value is
-    the server's own, and a mod's gameplay values are patches of the running game. None when the server takes it, else why not."""
-    data = _asked(root, "POST", GAME, {"icehouse_game": 1, "name": status(root)["name"], "mod": mod, **({} if hide is None else {"hide_name": hide})})
+    the server's own, and a mod's gameplay values are patches of the running game. None when the server takes it, else why not.
+    ms: how far this PC is from the server and its relays (pings.py)."""
+    data = _asked(root, "POST", GAME, {"icehouse_game": 1, "name": status(root)["name"], "mod": mod, **({} if hide is None else {"hide_name": hide}), **({"pings": ms} if ms else {})})
     if data.get("icehouse_game") == 1 and data.get("ok") is True:
         return None
     return _line(data.get("message")) or "the server did not take the list of your game files"
@@ -185,21 +190,29 @@ def tell(root, mod, hide=None):
 
 def _asked(root, method, path, says=None, most=NEWS_MAX):
     """The server's answer to the launcher, a dict; empty when there is none that makes sense."""
+    try:
+        data = json.loads(_body(root, method, path, says, most) or b"{}")
+    except (ValueError, RecursionError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _body(root, method, path, says=None, most=NEWS_MAX):
+    """The bytes of the server's answer, None when there is none or it is longer than `most`."""
     server = _server(root)
     if not ADDRESS.match(str(server["server"])):
-        return {}
+        return None
     link = http.client.HTTPConnection(server["server"], int(server["web_port"]), timeout=WAIT_S)
     try:
         link.request(method, path, None if says is None else json.dumps(says).encode(),
                      {"Accept": "application/json", **({} if says is None else {"Content-Type": "application/json"})})
         answer = link.getresponse()
         body = answer.read(most + 1)
-        data = json.loads(body) if answer.status == 200 and len(body) <= most else None
-    except (OSError, ValueError, http.client.HTTPException, RecursionError):
-        return {}
+        return body if answer.status == 200 and len(body) <= most else None
+    except (OSError, ValueError, http.client.HTTPException):
+        return None
     finally:
         link.close()
-    return data if isinstance(data, dict) else {}
 
 
 def _line(text):

@@ -117,6 +117,25 @@ function live() {                           // the matches that are played on th
   const when = (m) => [m.game, m.mode, m.period ? [m.period, m.clock].filter(Boolean).join(' ') : m.seconds < 60 ? 'just started' : `${Math.floor(m.seconds / 60)} min`].filter(Boolean).map(esc).join(' &middot; ');
   return card('Live matches', all.some((m) => m.game !== 'NHL 24') ? 'With matches from CrossCrease' : '', all.length ? all.map((m) => `<div class="lm"><div>${side(m.home, m.home_team)}</div><div class="ls"><b>${m.score ? `${m.score[0]} : ${m.score[1]}` : 'vs'}</b><small>${when(m)}</small></div><div>${side(m.away, m.away_team)}</div></div>`).join('') : '<p class="pp">Nobody is playing online right now.</p>');
 }
+// The roster and the rules that the server gives everybody online. Nothing of it changes the player's own game.
+function served() {
+  const r = S.online.roster, o = r?.one; if (!o || !S.online.up) return '';
+  const day = new Date(o.made + 'T12:00').toLocaleDateString([], { dateStyle: 'long' }), yes = (on, a, b) => on ? a : b;
+  const body = set(`Ice House roster of ${esc(day)}`, 'Online the game takes this roster from the server by itself. Your own roster is back when you start the game again.', o.list ? `<button class="btn s" data-changes>Show the changes</button>` : '')
+    + kv('For', esc(r.mod || 'NHL 24 without a mod')) + kv('Teams and lines', yes(o.lines, 'Updated', 'As in the game')) + kv('Ratings', yes(o.ratings, 'Weekly ratings', 'As in the game'))
+    + kv('X-Factors', yes(o.xfactors, 'On', 'Off for everyone')) + (o.sticks ? kv('Sticks and skates', 'Real setups') : '');
+  const rules = r.rules ? `<details class="rules"${rulesOpen ? ' open' : ''}><summary>Match rules</summary>${r.rules.list.map(([a, b]) => kv(esc(a), esc(b))).join('')}${r.rules.choose ? '<p class="pp">What both players pick in the game counts instead.</p>' : ''}</details>` : '';
+  return card('Online roster', 'The same for every player with your version', body + rules, 'served');
+}
+let seek = 0, rulesOpen = false;
+addEventListener('toggle', (e) => { if (e.target.matches?.('.rules')) rulesOpen = e.target.open; }, true);
+async function changes(find = '', most = 40) {
+  const n = ++seek, r = await call('online_changes', find, most); if (r.error || n !== seek) return;
+  if (!$('#chlist')) box('Changes in the online roster', '<p>Compared with the roster that comes with your version of the game.</p><div class="chfind"><input type="text" id="chfind" maxlength="40" placeholder="Player or team" aria-label="Find a player or team"></div><div class="scroll" id="chlist" tabindex="0"></div>', '');
+  if (!$('#chlist')) return;
+  $('#chlist').innerHTML = (r.players.map((p) => `<div class="set"><div><b>${esc(p.name)}</b> <span class="hint">${esc(p.team)}</span><small>${p.items.map(([w, a, b]) => `${esc(w)} ${a === '' ? '' : `${esc(a)} &rarr; `}<b>${esc(b) || 'none'}</b>`).join(' &middot; ')}</small></div></div>`).join('') || '<p class="pp">No player with that name was changed.</p>')
+    + (r.total > r.players.length ? `<button class="btn s" data-changes="${r.players.length + 40}">Show more (${r.total - r.players.length} left)</button>` : '');
+}
 function setup() {
   const j = S.job, p = j ? share(j) : null;
   let body;
@@ -232,7 +251,7 @@ const P = {
     const foot = o.one ? `<div class="foot"><span class="hint">${state ?? (!o.name ? (A.only() ? 'Sign in with CrossCrease, then press Play NHL 24' : 'Save your player name, then press Play NHL 24') : o.off ? 'Online play is turned off' : o.mod ? (o.news?.mods?.length ? `The game starts offline: ${esc(o.mod)}. See the Mods tab` : 'Your game has a mod package in it: it starts offline until you remove it on the Mods tab') : o.edited && !o.news?.own_rosters ? 'The game starts offline because of your roster edits' : o.up === false ? 'The server is not answering: the game would start offline' : onlineClosed() ? 'Online play is closed for now: the game would start offline' : S.mod?.in ? `Press Play NHL 24, the game signs in by itself. You meet players who also have ${esc(S.mod.in.name)} ${esc(S.mod.in.version)}${S.mod.gameplay ? (S.gameplay ? ' with its gameplay changes' : ' without its gameplay changes') : ''}` : 'Press Play NHL 24, the game signs in by itself')}</span></div>`
       : `<div class="foot"><span class="hint">${state ?? (!o.server ? 'The server is not open yet. An update of ICEHOUSE switches online play on' : S.engine.id !== S.main_id ? 'The game starts offline with this engine. Choose nhl24pc on the Play tab to play online' : 'The game starts offline: online play needs the newest nhl24pc. See the About tab')}</span></div>`;
     const more = chel();
-    return `<div class="page p-multi${more ? ' two' : ''}"><div class="col">${card('Online play', S.running ? 'Close NHL 24 to change these' : '', news() + name + server + (o.one ? set('Always start offline', 'For when you do not want to sign in', tg('data-pref="online_off"', o.off, 'Always start offline', dis)) : '') + (o.news?.live ? set('Hide my name in live matches', 'Others then see your team or "A player". It counts from the next time you press Play', tg('data-pref="hide_name"', o.hide_name, 'Hide my name in live matches', dis)) : '') + edited + how + foot)}${live()}${more ? `</div><div class="col">${more}` : ''}${card('Something went wrong?', '', set('Make a report', 'Close the game first. A zip with the logs and settings. Your player name is in its file name; your Windows name, folders and sign-in are left out. Send it to the person who runs the server.', act('make_report', 'Make a report', 'btn s', S.running)))}</div></div>`;
+    return `<div class="page p-multi${more ? ' two' : ''}"><div class="col">${card('Online play', S.running ? 'Close NHL 24 to change these' : '', news() + name + server + (o.one ? set('Always start offline', 'For when you do not want to sign in', tg('data-pref="online_off"', o.off, 'Always start offline', dis)) : '') + (o.news?.live ? set('Hide my name in live matches', 'Others then see your team or "A player". It counts from the next time you press Play', tg('data-pref="hide_name"', o.hide_name, 'Hide my name in live matches', dis)) : '') + edited + how + foot)}${served()}${live()}${more ? `</div><div class="col">${more}` : ''}${card('Something went wrong?', '', set('Make a report', 'Close the game first. A zip with the logs and settings. Your player name is in its file name; your Windows name, folders and sign-in are left out. Send it to the person who runs the server.', act('make_report', 'Make a report', 'btn s', S.running)))}</div></div>`;
   },
   friends: () => F.page(),
   mods() {
@@ -383,7 +402,8 @@ function look() {                           // is the server there, and open? Tw
   if (!every || !S?.online.server || S.running || document.hidden || Date.now() - looked < every) return;
   looked = Date.now(); pywebview.api.online_look().then(() => refresh(true));
 }
-addEventListener('input', (e) => { if (e.target.id === 'oname') typed = e.target.value; });
+addEventListener('input', (e) => { if (e.target.id === 'oname') typed = e.target.value; if (e.target.id === 'chfind') changes(e.target.value); });
+addEventListener('click', (e) => { const t = e.target.closest('[data-changes]'); if (t) changes($('#chfind')?.value || '', +t.dataset.changes || 40); });
 addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'oname') saveName(); });
 async function modBox(name) {
   const r = await call(name); if (!r.ask) return;

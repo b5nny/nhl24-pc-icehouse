@@ -215,3 +215,7 @@ tr.pk { cursor: pointer; } tr.pk.on td { background: var(--accent); color: var(-
 
 /* live matches */
 .lm { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 16px; padding: 12px 20px; border-top: 1px solid var(--line); } .lm > div:last-child { text-align: right; } .lm b, .lm small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .lm small { color: var(--text-2); font-size: 13px; } .ls { text-align: center; } .ls b { font-size: 20px; }
+
+/* the server's roster on Multiplayer */
+.rules { border-top: 1px solid var(--line); } .rules summary { padding: 12px 20px; cursor: pointer; color: var(--text-2); }
+.served .kv { padding-left: 20px; padding-right: 20px; } .chfind { padding: 0 20px 12px; } #chlist small b, #chlist .hint { display: inline; font-size: inherit; } #chlist > .btn { margin: 12px 20px; }
