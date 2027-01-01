@@ -1071,6 +1071,10 @@ class Api:
                 on, why = (False, None) if offline else self._signs_in(engine)
                 patch = self._online_patches(online.session(self._root, engine, self._who), self._mod_online()) if on else online.offline(self._root, engine) or self._mod_patches(engine, prefs)
             patch, self._chel_out = chel.add(self._root, prefs, patch or engines.patch_file(engine))
+            try:
+                online.profile(self._root, engine)
+            except OSError:                        # only a name: never a reason not to play
+                pass
             self._played, self._signed = engine["name"], {"on": on, "why": why}
             self._game.start(engines.command(engine, self._eboot(), patch), engines.environment(engine, config.load(self._root)),
                              self._priority(config.load(self._root)), online.status(self._root)["name"])

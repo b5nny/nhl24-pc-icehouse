@@ -355,6 +355,28 @@ def test_play_offline_leaves_the_server_alone(ready, root, main, monkeypatch):
     assert ran(main)[3].endswith(os.path.join("patches", "nhl24.xml")) and not config.load(root)["online_off"]           # only this time
 
 
+def test_the_game_shows_the_saved_name_offline_too(ready, root, main):
+    path, other = os.path.join(main, "users.json"), {"user_id": 1001, "player_index": 2, "user_name": "shadPS4-2"}
+
+    def play(name):
+        config.update(root, online_name=name)
+        assert ready.play(False, False, True) == {}
+        wait(lambda: not ready.state()["running"])
+        return config.read_json(path)
+    save = os.path.join(main, "home", "1000", "savedata", "x")
+    os.makedirs(save)
+    config.write_json(path, {"Users": {"commit_hash": "x", "user": [{"user_id": 1000, "user_color": 3, "user_name": "shadPS4"}, other]}, "more": 1})
+    assert play("Har-bor") == {"Users": {"commit_hash": "x", "user": [{"user_id": 1000, "user_color": 3, "user_name": "Har-bor"}, other]}, "more": 1}
+    assert play("Har-bor2")["Users"]["user"][0]["user_name"] == "Har-bor2" and os.listdir(os.path.dirname(os.path.dirname(save))) == ["savedata"]
+    data = config.read_json(path)
+    data["Users"]["user"][0]["user_name"] = "Mine"                                      # named in the engine itself
+    config.write_json(path, data)
+    assert play("Har-bor") == data
+    for odd in ({}, {"Users": []}, {"Users": {"user": [5]}}, {"Users": {"user": None}}):
+        config.write_json(path, odd)
+        assert play("Har-bor") == odd
+
+
 def test_play_follows_the_switch_of_the_server(ready, root, main, monkeypatch):
     said = {"open": False, "text": "Next test tonight at 8"}
     monkeypatch.setattr(online, "news", lambda root: said)

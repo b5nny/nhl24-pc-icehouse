@@ -367,6 +367,25 @@ def offline(root, engine):
         config.write_json(mine, {**_read(mine), "enabled": False})
 
 
+def profile(root, engine):
+    """The saved player name is the name of the engine's first player too, so the game shows it offline as well. The saves belong to
+    the player's number, 1000, and stay where they are. A name that the player gave the engine elsewhere is kept. The engine makes
+    the file on its first start, so a new player's name is there from the second one."""
+    name, path = status(root)["name"], os.path.join(engines.user_dir(engine), "users.json")
+    if engine["kind"] != engines.MAIN or engine["own"] or not name:
+        return
+    data = _read(path)
+    users = data.get("Users", {}).get("user") if isinstance(data.get("Users"), dict) else None
+    first = next((u for u in users if isinstance(u, dict) and u.get("user_id") == 1000), None) if isinstance(users, list) else None
+    if not first or first.get("user_name") not in ("shadPS4", name, config.load(root).get("profile_name")):
+        return
+    if first["user_name"] != name:
+        first["user_name"] = name
+        config.write_json(path, data)
+    if config.load(root).get("profile_name") != name:
+        config.update(root, profile_name=name)
+
+
 def prepare(root):
     """Write icehouse_online.json, user\\patches\\nhl24.xml and the three settings the online engine needs."""
     install(root)
