@@ -266,7 +266,7 @@ class Api:
             "backups": backups, "online": {**online.status(self._root), "edited": self._edited(), "pro": bool(self._pro_kept()), "accounts": self._accounts_open(), "up": self._up, "news": self._news, "live": self._matches(), "counts": (self._live or {}).get("counts"), "roster": self._served_here(), "hide_name": bool(prefs["hide_name"]), "safety_asked": bool(prefs["safety_asked"]), "off": bool(prefs["online_off"]),
                                            "mod": self._mod_refused(mods.inside(self._mod_root())) if have and have["ready"] else None,
                                            "one": online.one_play(self._root, engine), "now": self._signed if mine else None},
-            "friends": {"on": self._friends_open(), "id": crosscrease.there(crosscrease.identity_file()), "shown": bool(prefs["cc_online"])},
+            "friends": {"on": self._friends_open(), "id": crosscrease.there(crosscrease.identity_file()), "shown": self._shown(prefs), "tell": bool(prefs["cc_online"] and not prefs["cc_told"])},
             "chel": {"on": {name: bool(prefs[name]) for name in chel.there(self._root, online.local(self._root))}, "fits": bool(engines.patch_file(engine)), "out": self._chel_out},
             "mod": self._mod_state(have, engine, prefs), "pro_size": self._pro_size(),
             "tools": self._tools_state(have), "pc": {**self._pc, "free": pc.free_gb(game)}}
@@ -773,13 +773,17 @@ class Api:
             config.update(self._root, roster_edited=now or None, **({} if now else {"online_taken": None}))
         return now
 
+    @staticmethod
+    def _shown(prefs):
+        return bool(prefs["cc_online"] and prefs["cc_told"])
+
     def _show_online(self):
-        """While the launcher is open, in the tray or minimized too, and whatever the game does: friends see the player online. Not through the
-        Ice House server, so neither its restarts nor an offline game change it. Only when the player switched it on."""
+        """While the launcher is open, in the tray or minimized too, and whatever the game does: everyone there sees the player online. Not through the
+        Ice House server, so neither its restarts nor an offline game change it. On unless the player switches it off, but never before the page said so and the player answered."""
         seen, missed = False, 0
         while not self._closed.is_set():
             self._show_now.clear()
-            want = bool(config.load(self._root)["cc_online"])
+            want = self._shown(config.load(self._root))
             if want or seen:
                 code = crosscrease.show(crosscrease.identity_file(), want)
                 seen, missed = want, 0 if code == 200 else missed + 1
@@ -1298,7 +1302,7 @@ class Api:
             raise ValueError("Unknown setting.")
         if value and name in chel.LOCAL and name not in chel.there(self._root, online.local(self._root)):
             raise ValueError("This is only for tests with a server on this PC.")
-        config.update(self._root, **{name: value})
+        config.update(self._root, **{name: value, **({"cc_told": True} if name == "cc_online" else {})})
         if name == "cc_online":
             self._show_now.set()
 

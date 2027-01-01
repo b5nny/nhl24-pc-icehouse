@@ -86,7 +86,7 @@ def test_the_friends_page_opens_with_the_server(launcher, identity, monkeypatch)
     monkeypatch.setattr(api.crosscrease, "identity_file", lambda: identity)
     monkeypatch.setattr(api.crosscrease, "ask", lambda *a: asked.append(a) or (200, {"friends": []}))
     launcher.online_look()
-    assert launcher.state()["friends"] == {"on": False, "id": True, "shown": False}
+    assert launcher.state()["friends"] == {"on": False, "id": True, "shown": False, "tell": True}
     assert "not open" in launcher.friends("state")["error"] and asked == []
     news = {**news, "crosscrease": True}
     launcher.online_look()
@@ -145,14 +145,15 @@ def test_seen_online_says_nothing_but_that(identity, tmp_path):
     assert crosscrease.show(tmp_path / "none", True, service) == 401 and len(said) == 2
 
 
-def test_seen_online_only_when_the_player_wants_it(launcher, monkeypatch):
+def test_seen_online_only_after_the_player_was_told(launcher, monkeypatch):
     said, step = [], threading.Semaphore(0)
     monkeypatch.setattr(api.crosscrease, "show", lambda path, on: said.append(on) or step.release() or 200)
     monkeypatch.setattr(api.crosscrease, "SHOWN_S", 0.05)
     launcher._shows = threading.Thread(target=launcher._show_online, daemon=True)
     launcher._shows.start()
     time.sleep(0.2)
-    assert said == [] and launcher.state()["friends"]["shown"] is False
+    friends = launcher.state()["friends"]
+    assert said == [] and friends["shown"] is False and friends["tell"] is True          # on by default, but nobody was told yet
     assert launcher.set_pref("cc_online", True) == {} and all(step.acquire(timeout=5) for _ in range(3))
     assert launcher.set_pref("cc_online", False) == {}
     until = time.monotonic() + 5
@@ -161,6 +162,8 @@ def test_seen_online_only_when_the_player_wants_it(launcher, monkeypatch):
     count = len(said)
     time.sleep(0.2)
     assert said[-1] is False and said.count(False) == 1 and len(said) == count          # said once, then silence
+    friends = launcher.state()["friends"]
+    assert friends["shown"] is False and friends["tell"] is False                         # switched off stays off, and is not asked again
     launcher.set_pref("cc_online", True)
     while said[-1] is False and time.monotonic() < until:
         time.sleep(0.01)

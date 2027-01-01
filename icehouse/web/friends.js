@@ -3,7 +3,7 @@
 function friendsPage({ state, tab, esc, set, tg, card, box, closeBox, say, draw }) {
   const GAMES = { 'nhl24-icehouse': 'NHL 24 (Ice House)' };
   const DOING = { online: 'in the menus', versus: 'in Online Versus', searching: 'looking for a match', match: 'in a match', chel: 'in World of CHEL' };
-  let data = null, wrong = '', peer = null, lines = [], cursor = 0, text = '', nonce = '', query = '', found = null, blocked = null, everyone = null, more = [], pages = 0, asked = 0, looking = false, busy = false, again = false, at = 0, slow = 0;
+  let data = null, wrong = '', peer = null, lines = [], cursor = 0, text = '', nonce = '', query = '', found = null, blocked = null, everyone = null, more = [], pages = 0, asked = 0, looking = false, busy = false, again = false, at = 0, slow = 0, told = false;
   const on = () => !!state()?.friends.on;
   const game = (id) => GAMES[id] || (/^nhl\d+$/.test(id || '') ? `NHL ${id.slice(3)}` : id || '');
   const ago = (s) => { const m = Math.max(1, Math.floor((Date.now() / 1000 - s) / 60)); return m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)} h` : `${Math.floor(m / 1440)} d`; };
@@ -19,6 +19,7 @@ function friendsPage({ state, tab, esc, set, tg, card, box, closeBox, say, draw 
   }
   async function poll(now) {                                 // every second from app.js; it only asks when it is time
     if (!on() || !state().friends.id) { data = null; everyone = null; more = []; pages = 0; return; }
+    tell();
     const here = tab() === 'friends' && !document.hidden && !state().running;
     if (here && !found && Date.now() - asked >= 30000) players();
     const every = Math.max(slow, here ? (peer ? 3000 : 5000) : 60000);
@@ -36,6 +37,19 @@ function friendsPage({ state, tab, esc, set, tg, card, box, closeBox, say, draw 
       if (peer) peer = all().find((p) => p.id === peer.id) || peer;
     }
     if (tab() === 'friends') show(); else draw(true);
+  }
+  // Once, before anyone sees the player online. Closed without an answer: nobody does, and the next start asks again.
+  function tell() {
+    if (told || !state().friends.tell || state().running || document.hidden || !document.querySelector('#modal').hidden) return;
+    told = true;
+    box('You will show as online', "<p>While ICEHOUSE is open, everyone on CrossCreaseNet can see that you are online, not only your friends. That is so in the menus and in offline games too, so that others can ask you to play.</p><p>You can change this at any time with Show me online on the Friends tab.</p>",
+      '<button class="btn main" data-fr="seen">OK, show me online</button><button class="btn" data-fr="unseen">Appear offline</button>', false);
+  }
+  async function shown(on) {
+    closeBox();
+    const r = await window.pywebview.api.set_pref('cc_online', on).catch(() => ({ error: 'ICEHOUSE did not answer.' }));
+    if (r?.error) say(r.error, true); else say(on ? 'You show as online on CrossCreaseNet' : 'You appear offline on CrossCreaseNet');
+    draw(true);
   }
   // Everyone else on CrossCreaseNet: who is online now, and the others by name, 50 more each time the player asks for them.
   async function players(next) {
@@ -97,7 +111,7 @@ function friendsPage({ state, tab, esc, set, tg, card, box, closeBox, say, draw 
     const list = !data ? `<p class="pp">${wrong ? '' : 'Getting your friends...'}</p>` : found ? part('Found', found, relation) || '<p class="pp">Nobody has that name.</p>'
       : part('Friend requests', data.incoming, (p) => b('yes', p.id, 'Accept') + b('no', p.id, 'Decline')) + part('Online', up) + part('Offline', off) + part('Other chats', data.others) + part('Waiting for an answer', data.outgoing, (p) => b('cancel', p.id, 'Take back'))
         || '<p class="pp">No friends yet. Search for a player by name, or add one from the list.</p>';
-    const left = card('Friends', esc(data?.self?.name || ''), `${set('Show me online', 'Players on CrossCreaseNet see that you are here while ICEHOUSE is open, offline games too', tg('data-pref="cc_online"', state().friends.shown, 'Show me online'))}${wrong ? `<div class="notice bad" role="status"><span>${esc(wrong)}</span></div>` : ''}<div class="row find"><input id="friendname" type="text" maxlength="32" placeholder="Find a player" aria-label="Find a player" value="${esc(query)}"><button class="btn s" data-fr="find">Search</button>${found ? '<button class="btn s" data-fr="clear">Clear</button>' : ''}</div><div class="scroll">${list}${data && !found ? others() : ''}</div>`);
+    const left = card('Friends', esc(data?.self?.name || ''), `${set('Show me online', state().friends.shown ? 'On: everyone on CrossCreaseNet, not only friends, sees you online while ICEHOUSE is open' : 'Off: you appear offline. When on, everyone on CrossCreaseNet sees you, not only friends', tg('data-pref="cc_online"', state().friends.shown, 'Show me online'))}${wrong ? `<div class="notice bad" role="status"><span>${esc(wrong)}</span></div>` : ''}<div class="row find"><input id="friendname" type="text" maxlength="32" placeholder="Find a player" aria-label="Find a player" value="${esc(query)}"><button class="btn s" data-fr="find">Search</button>${found ? '<button class="btn s" data-fr="clear">Clear</button>' : ''}</div><div class="scroll">${list}${data && !found ? others() : ''}</div>`);
     const can = peer && (data?.peer !== peer.id || data.peerCanSend !== false);
     const chat = blocked ? card('Chat', '', `<p class="pp">You blocked ${esc(blocked.name)}.</p><div class="foot">${b('unblock', blocked.id, 'Unblock')}</div>`) : !peer ? card('Chat', '', '<p class="pp">Choose a player to chat with. Messages go straight from your PC to CrossCrease, which deletes them after 7 days. The Ice House server never gets them.</p>')
       : card(esc(peer.name), esc(doing(peer)), `<div class="scroll chat" role="log" aria-label="Messages">${lines.map((m) => `<p class="${m.mine ? 'me' : ''}"><span>${esc(m.text)}</span><small>${new Date(m.time * 1000).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</small></p>`).join('') || '<p class="none">No messages yet.</p>'}</div>
@@ -122,6 +136,7 @@ function friendsPage({ state, tab, esc, set, tg, card, box, closeBox, say, draw 
     if (fr === 'clear') { found = null; query = ''; return draw(true); }
     if (fr === 'more') return players(true);
     if (fr === 'send') return send();
+    if (fr === 'seen' || fr === 'unseen') return shown(fr === 'seen');
     if (fr === 'play') { text = 'Want to play NHL 24 Online Versus on Ice House?'; nonce = ''; return send(); }
     if (fr === 'add') return act('request', { peer: id }, `${name} gets your friend request`);
     if (fr === 'cancel') return act('cancel_request', { peer: id }, 'The request is taken back');
