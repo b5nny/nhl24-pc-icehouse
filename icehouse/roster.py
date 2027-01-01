@@ -7,6 +7,7 @@ import glob
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import shutil
@@ -92,6 +93,30 @@ def find_oodle(root, folder=None):
     return None
 
 
+def weekly(data, folder):
+    """Where ICEHOUSE keeps the weekly ratings of this game: what every player started from, by his number. A number is somebody else in
+    another mod or version, so each has its own folder. ICEHOUSE itself has one for all games of a Windows user; that one is never changed.
+    A game that has roster changes in it now goes on with what is there: its players no longer are what they started from."""
+    from . import mods
+    mod = mods.inside(folder)
+    name = re.sub(r"[^\w.-]+", "-", f"{mod['name']} {mod['version']}").strip("-. ").lower()[:80] if mod else ""
+    own = os.path.join(data, "weekly", name or "game")
+    if not os.path.isdir(own):
+        shared = os.path.join(os.environ.get("LOCALAPPDATA") or "", "IceHouse", "WeeklyRatings")
+        part = own + ".part"
+        shutil.rmtree(part, ignore_errors=True)
+        try:
+            changed = mods.rosters_in(folder)
+        except (OSError, ValueError, KeyError, AttributeError):        # its list can't be read: nothing is forgotten
+            changed = True
+        if os.path.isabs(shared) and os.path.isdir(shared) and changed:
+            shutil.copytree(shared, part)
+        else:
+            os.makedirs(part)
+        os.rename(part, own)
+    return own
+
+
 class Tools:
     """One helper process and its newest picture of every tab."""
 
@@ -131,7 +156,7 @@ class Tools:
         with self._lock:
             if self.alive():
                 return
-            oodle = None
+            oodle, data = None, os.path.join(self.root, "roster-tools")
             if command is None:
                 unpack()
                 if not os.path.isfile(exe()):
@@ -139,14 +164,15 @@ class Tools:
                 oodle = find_oodle(self.root)
                 if not oodle:
                     raise ValueError(NO_OODLE)
-                command = [exe(), "--home", folder, "--data", os.path.join(self.root, "roster-tools"), "--oodle", oodle]
+                command = [exe(), "--home", folder, "--data", data, "--oodle", oodle]
+            env = {**os.environ, "ICEHOUSE_RATINGS_DIR": weekly(data, folder)}
             self.state, self.text, self.writing, self._slices, self._log = "starting", "Starting ICEHOUSE's tools", False, {}, []
             self._waiting = {}
             logs = os.path.join(self.root, "logs")
             os.makedirs(logs, exist_ok=True)
             with open(os.path.join(logs, "roster-tools.log"), "wb") as err:
                 self.process = subprocess.Popen(command, cwd=os.path.dirname(command[0]) or None, stdin=subprocess.PIPE,
-                                                stdout=subprocess.PIPE, stderr=err, creationflags=NO_WINDOW)
+                                                stdout=subprocess.PIPE, stderr=err, creationflags=NO_WINDOW, env=env)
             threading.Thread(target=self._read, args=(self.process,), daemon=True).start()
 
     def _read(self, process):
