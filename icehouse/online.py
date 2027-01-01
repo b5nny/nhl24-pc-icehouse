@@ -165,9 +165,10 @@ def _count(value, most):
     return value if type(value) is int and 0 <= value <= most else None
 
 
-def matches(root):
-    """The matches that are played on the server now, longest first; None when it does not say. Score, period and clock are only there when
-    the server knows them, and a side without a name is a player who does not want to be shown."""
+def live(root):
+    """{"matches": [...], "counts": {...} or None}: the matches that are played on the server now, longest first, and its four numbers. None when
+    it does not say. Score, period and clock are only there when the server knows them, and a side without a name is a player who does not
+    want to be shown. A server without the numbers, or with the list switched off, leaves them out."""
     data = _asked(root, "GET", LIVE, most=32768)
     if data.get("icehouse_matches") != 1 or not isinstance(data.get("matches"), list):
         return None
@@ -177,7 +178,9 @@ def matches(root):
         one["game"] = "NHL 24"
         score = _count(m.get("home_score"), 99), _count(m.get("away_score"), 99)
         found.append({**one, "score": None if None in score else list(score), "seconds": _count(m.get("seconds"), 86400) or 0})
-    return sorted(found, key=lambda m: -m["seconds"])
+    says = data.get("counts") if isinstance(data.get("counts"), dict) else {}
+    counts = {k: _count(says.get(k), 10 ** 9) for k in ("online", "players", "games", "goals")}
+    return {"matches": sorted(found, key=lambda m: -m["seconds"]), "counts": None if None in counts.values() else counts}
 
 
 def tell(root, mod, hide=None, ms=None):

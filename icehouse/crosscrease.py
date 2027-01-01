@@ -131,7 +131,7 @@ def _public():
 
 
 def matches(get=_public):
-    """The matches that are played on CrossCrease's servers now, as their website shows them (the shape is online.matches'). None: no answer."""
+    """The matches that are played on CrossCrease's servers now, as their website shows them (the shape is online.live's). None: no answer."""
     try:
         data, found = get(), []
         for g in data["games"]:

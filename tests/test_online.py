@@ -618,18 +618,39 @@ def test_live_matches(root, monkeypatch):
         {"home": "Har-bor", "away": "Shore", "home_team": "TOR", "away_team": "MTL", "mode": "Versus", "seconds": 61, "home_score": 2, "away_score": 1, "period": "2nd", "clock": "12:31", "address": "192.0.2.1"},
         {"home": "x" * 99, "away": 5, "seconds": -1, "home_score": 2}, "no", {"home_score": True, "away_score": 1, "seconds": 600}]}
     monkeypatch.setattr(online, "_asked", lambda *a, **k: says)
-    found = online.matches(root)
+    said = online.live(root)
+    found = said["matches"]
+    assert said["counts"] is None                                                      # an older server, or the list is switched off
     assert [m["seconds"] for m in found] == [600, 61, 0] and [m["score"] for m in found] == [None, [2, 1], None]
     assert found[1]["home_team"] == "TOR" and found[1]["game"] == "NHL 24" and "address" not in found[1] and len(found[2]["home"]) == 24 and found[2]["away"] == ""
+    counts = {"online": 2, "players": 1204, "games": 88, "goals": 301}
+    for odd, want in ((counts, counts), ({**counts, "more": 1}, counts), ({**counts, "goals": "9"}, None), ({**counts, "online": -1}, None), ({"online": 1}, None), ([1], None)):
+        says = {"icehouse_matches": 1, "matches": [], "counts": odd}
+        assert online.live(root) == {"matches": [], "counts": want}
     for says in ({}, {"icehouse_matches": 1}, {"icehouse_matches": 1, "matches": {}}):
-        assert online.matches(root) is None
+        assert online.live(root) is None
+
+
+def test_the_live_list_is_asked_less_often_without_an_answer(ready, monkeypatch):
+    asked, says = [], []
+    monkeypatch.setattr(crosscrease, "matches", lambda: None)
+    monkeypatch.setattr(online, "live", lambda root: asked.append(1) or (says[0] if says else None))
+    ready._news = {"live": True}
+    for _ in range(6):
+        ready.live_look()
+    assert len(asked) == 3 and ready.state()["online"]["counts"] is None                # three tries, then it waits
+    says.append({"matches": [], "counts": {"online": 1, "players": 2, "games": 3, "goals": 4}})
+    ready._live_at -= 60
+    for _ in range(2):
+        ready.live_look()
+    assert len(asked) == 5 and ready.state()["online"]["counts"]["games"] == 3          # it answers: every time again
 
 
 def test_live_matches_of_both_servers(ready, monkeypatch):
     says, asked = {"open": True, "text": ""}, []
     monkeypatch.setattr(online, "reach", lambda root: True)
     monkeypatch.setattr(online, "news", lambda root: says)
-    monkeypatch.setattr(online, "matches", lambda root: [{"game": "NHL 24"}])
+    monkeypatch.setattr(online, "live", lambda root: {"matches": [{"game": "NHL 24"}], "counts": None})
     monkeypatch.setattr(crosscrease, "matches", lambda: asked.append(1) or None)
     ready.online_look()
     assert ready.live_look() == {} and ready.state()["online"]["live"] is None       # ours has no list, theirs does not answer

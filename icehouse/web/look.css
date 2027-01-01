@@ -216,7 +216,10 @@ tr.pk { cursor: pointer; } tr.pk.on td { background: var(--accent); color: var(-
 .chat { padding: 14px 20px; user-select: text; } .chat p { margin: 0 0 10px; max-width: 78%; width: fit-content; } .chat p.me { margin-left: auto; } .chat span { display: block; padding: 8px 12px; border-radius: 4px; background: rgba(255,255,255,.07); overflow-wrap: anywhere; } .chat .me span { background: rgba(31,227,223,.16); } .chat small { color: var(--text-3); font-size: 12px; } .chat .none { color: var(--text-2); }
 
 /* live matches */
-.lm { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 16px; padding: 12px 20px; border-top: 1px solid var(--line); } .lm > div:last-child { text-align: right; } .lm b, .lm small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .lm small { color: var(--text-2); font-size: 13px; } .ls { text-align: center; } .ls b { font-size: 20px; }
+.lm { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 16px; padding: 12px 20px; border-top: 1px solid var(--line); } .lm > div:last-child { text-align: right; } .lm b, .lm small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .lm small { color: var(--text-2); font-size: 13px; } .ls { position: relative; text-align: center; min-width: 150px; padding: 6px 12px; } .ls > :not(.rink) { position: relative; } .ls b { font-size: 20px; }
+.rink { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: var(--text-3); opacity: .35; } .rink .red { stroke: #e5484d; } .rink .blue { stroke: #4c8dff; } .rink .thin { stroke-width: .6; }
+.lv { display: inline-block; padding: 1px 7px; border-radius: 3px; background: #c62a2f; color: #fff; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
+.counts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 14px 20px; gap: 12px; text-align: center; } .counts b, .counts small { display: block; } .counts b { font-size: 24px; font-variant-numeric: tabular-nums; } .counts small { color: var(--text-2); font-size: 13px; }
 
 /* the server's roster on Multiplayer */
 .rules { border-top: 1px solid var(--line); } .rules summary { padding: 12px 20px; cursor: pointer; color: var(--text-2); }

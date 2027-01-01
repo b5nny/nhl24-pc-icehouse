@@ -31,6 +31,7 @@ HALF = "A mod package only went in halfway. Press Remove mod on the Mods tab fir
 CHANGING = "ICEHOUSE is changing your game's files. Wait until it is done, or press Cancel on Play first."
 ONLINE_S = 3600                      # how often to look for a newer mod package online
 LOOK_S = 20                          # how often to look for mod packages
+LIVE_MISSES, LIVE_WAIT_S = 3, 30      # after so many tries without an answer, our list is asked this seldom
 THEIRS_S = 20                        # how often to ask CrossCrease for their live matches, while the Multiplayer tab is open
 WATCH_S = 5                          # how often to look for a missing update in the player's PKG folder
 
@@ -102,7 +103,8 @@ class Api:
         self._closed = threading.Event()
         self._who = None                 # the account of this start (account.fresh)
         self._signed = None              # {"on", "why"} of the game that runs: does it play online, and if not, why
-        self._live = None                # the matches on the server now (online.matches)
+        self._live = None                # the matches on the server now and its four numbers (online.live)
+        self._live_missed, self._live_at = 0, 0.0          # tries in a row without an answer, and when the last one was
         self._theirs, self._theirs_at = None, None      # and on CrossCrease's servers; when they were asked
         self._news = None                # what the server says about online play (online.news)
         self._friends = False            # whether the server said that CrossCreaseNet is open
@@ -253,7 +255,7 @@ class Api:
             "diag": bool(prefs["diag"]), "auto_rosters": bool(prefs["auto_rosters"]), "auto_ratings": bool(prefs["auto_ratings"]),
             "ask_mods": bool(prefs["ask_mods"]), "gameplay": bool(prefs["gameplay"]), "mod_get": self._getting, "mod_get_problem": self._getting_problem,
             "backup": bool(prefs["backup"]), "hide": bool(prefs["hide"]), "stable": bool(prefs["stable"]),
-            "backups": backups, "online": {**online.status(self._root), "edited": self._edited(), "pro": bool(self._pro_kept()), "accounts": self._accounts_open(), "up": self._up, "news": self._news, "live": self._matches(), "roster": self._served_here(), "hide_name": bool(prefs["hide_name"]), "off": bool(prefs["online_off"]),
+            "backups": backups, "online": {**online.status(self._root), "edited": self._edited(), "pro": bool(self._pro_kept()), "accounts": self._accounts_open(), "up": self._up, "news": self._news, "live": self._matches(), "counts": (self._live or {}).get("counts"), "roster": self._served_here(), "hide_name": bool(prefs["hide_name"]), "off": bool(prefs["online_off"]),
                                            "mod": self._mod_refused(mods.inside(self._mod_root())) if have and have["ready"] else None,
                                            "one": online.one_play(self._root, engine), "now": self._signed if mine else None},
             "friends": {"on": self._friends_open(), "id": crosscrease.there(crosscrease.identity_file())},
@@ -657,7 +659,7 @@ class Api:
 
     def _matches(self):
         """Ours first; None when neither server says anything."""
-        return None if self._live is None and self._theirs is None else [*(self._live or ()), *(self._theirs or ())]
+        return None if self._live is None and self._theirs is None else [*(self._live or {"matches": ()})["matches"], *(self._theirs or ())]
 
     @_answer
     def live_look(self):
@@ -665,7 +667,11 @@ class Api:
         if self._theirs_at is None or time.monotonic() - self._theirs_at >= THEIRS_S:
             self._theirs_at = time.monotonic()
             self._theirs = crosscrease.matches()
-        self._live = online.matches(self._root) if (self._news or {}).get("live") else None
+        if not (self._news or {}).get("live"):
+            self._live = None
+        elif self._live_missed < LIVE_MISSES or time.monotonic() - self._live_at >= LIVE_WAIT_S:
+            self._live, self._live_at = online.live(self._root), time.monotonic()
+            self._live_missed = 0 if self._live else self._live_missed + 1
 
     @_answer
     def online_look(self):

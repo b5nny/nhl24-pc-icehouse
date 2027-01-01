@@ -10,8 +10,9 @@ What changed in each version, for players.
 - The report now also holds the graphics driver, the engine's and launcher's file codes, what the server said about mods, and the Ready to test result. The server's address is taken out of it, and the launcher shows the file when it is made. Nothing is sent by itself.
 - Multiplayer: save a player name once. After that the button at the top right is Play online, and the game signs in by itself, with your own engine, saves and settings.
 - When the server is off, or your game has roster edits or a mod package, the game starts offline and the launcher says why.
-- Two buttons at the top right once a player name is saved: Play online and Play offline. Play offline does not contact the online server at all when it starts the game. Not tried with the real game yet.
-- Your saved player name is your name in the game offline too, instead of shadPS4. Your saves stay as they are. Not tried with the real game yet.
+- Two buttons at the top right once a player name is saved: Play online and Play offline. Play offline does not contact the online server at all when it starts the game.
+- Multiplayer: how many players are online now, with the players, games and goals so far, and a card for every match that is played on the server. Only when the person who runs the server switches it on. A player who hides the name is shown as "Hidden player". Not tested yet with a real server.
+- Your saved player name is your name in the game offline too, instead of shadPS4. Your saves stay as they are.
 - The Multiplayer tab shows whether the server is online, and has a switch to always start offline.
 - The person who runs the server can close online play for a while and leave a message. The launcher shows it on the Play and Multiplayer tabs, and the game starts offline until it is open again.
 - Online play with a mod, such as the Center Ice mod, when the person who runs the server allows it. You only meet players with the same version of it and the same gameplay setting. Otherwise the game starts offline, as before, and the launcher says why.
