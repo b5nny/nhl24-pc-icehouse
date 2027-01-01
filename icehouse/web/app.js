@@ -110,7 +110,7 @@ function chel() {
   return card(c.on.hut_cpu === undefined ? 'Ones Now and World of CHEL' : 'Ones Now, World of CHEL and HUT', 'Not tested yet', list.map(([n, b, small]) => set(b, small, tg(`data-pref="${n}"`, c.on[n], b, held() || !c.fits))).join('')
     + `<p class="pp${out.length ? ' err' : ''}">${!c.fits ? 'The engine you chose can\'t use these.' : out.length ? `Left out of the last start, because the engine or your mod changes the same place: ${out.join(', ')}.` : 'Works from the next time you start NHL 24. They should not affect Versus or Shootout, but nobody has tried that yet.'}</p>`);
 }
-const A = accountPart({ state: () => S, esc, set, call: (...a) => call(...a), say: (...a) => say(...a), draw: (x) => draw(x) });
+const A = accountPart({ state: () => S, esc, set, call: (...a) => call(...a), say: (...a) => say(...a), draw: (x) => draw(x), tab: () => tab, box: (...a) => box(...a), closeBox: () => closeBox() });
 const F = friendsPage({ state: () => S, tab: () => tab, esc, set, card, say: (...a) => say(...a), draw: (x) => draw(x), box: (...a) => box(...a), closeBox: () => closeBox() });
 const side = (name, team, ours) => `<b>${esc(name || (ours ? 'Hidden player' : team || 'A player'))}</b>${team && (name || ours) ? `<small>${esc(team)}</small>` : ''}`;
 const RINK = '<svg class="rink" viewBox="0 0 100 42" aria-hidden="true"><rect x="1" y="1" width="98" height="40" rx="13"/><path d="M50 1v40" class="red"/><path d="M36 1v40M64 1v40" class="blue"/><path d="M9 4v34M91 4v34" class="red thin"/><circle cx="50" cy="21" r="6" class="blue thin"/></svg>';
@@ -508,6 +508,6 @@ addEventListener('click', (e) => { const t = e.target.closest('[data-add]'); if 
 addEventListener('input', (e) => { if (e.target.type === 'range') { const r = e.target, unit = r.dataset.dead ? '' : '%'; r.style.setProperty('--f', 100 * (r.value - r.min) / (r.max - r.min) + '%'); r.nextElementSibling.textContent = r.value + unit; } });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#modal').hidden) closeBox(); });
 for (const kind of ['mouseover', 'focusin']) addEventListener(kind, (e) => { const m = e.target.closest?.('.mi'); if (m && +m.dataset.menu !== menu) { menu = +m.dataset.menu; document.querySelectorAll('.mi').forEach((x) => x.classList.toggle('on', x === m)); } });
-const begin = () => { refresh(true); setInterval(() => refresh().then(() => { look(); liveLook(); F.poll(); }).catch(() => {}), 1000); };
+const begin = () => { refresh(true); setInterval(() => refresh().then(() => { look(); liveLook(); F.poll(); A.poll(); }).catch(() => {}), 1000); };
 if (window.pywebview?.api?.state) begin(); else addEventListener('pywebviewready', begin, { once: true });
 }

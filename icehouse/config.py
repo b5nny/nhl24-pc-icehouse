@@ -9,7 +9,7 @@ PREFS = "icehouse.json"
 BUSY_WAIT = 1.0                     # seconds to wait for a file that an antivirus holds for a moment
 DEFAULTS = {"backup": True, "hide": False, "stable": False, "diag": False, "auto_rosters": False, "auto_ratings": False, "ask_mods": True, "gameplay": True,
             "dlss5_own": False, "online_off": False, "online_always": False,
-            "friends_on": False, "hide_name": False, "ones_now": False, "chel_tutorials": False, "hut_cpu": False, "xfactors_off": False}      # for tests. online_always: sign in without asking the server first; friends_on: the Friends tab before the server opens it
+            "friends_on": False, "hide_name": False, "ones_now": False, "chel_tutorials": False, "hut_cpu": False, "safety_asked": False, "xfactors_off": False}      # for tests. online_always: sign in without asking the server first; friends_on: the Friends tab before the server opens it
 PRIORITIES = ("normal", "higher", "high")
 _lock = threading.RLock()
 

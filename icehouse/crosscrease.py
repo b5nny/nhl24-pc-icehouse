@@ -123,6 +123,59 @@ def ask(identity_file, op, fields=None, transport=post):
     return status, answer
 
 
+# A way back to the ID when this PC is lost: a password, or Discord. CrossCrease keeps it, and it goes there straight from this PC. Only what
+# leaves the PC's secret as it is: changing a password gives it a new one, and that is for the CrossCrease launcher, whose file it is in.
+HAS_ONE = "Your CrossCrease ID has a password already. You can change it in the CrossCrease launcher."
+
+
+def _own(identity_file, data, transport):
+    mine = _identity(identity_file)
+    if not mine:
+        raise ValueError(NO_ID)
+    status, answer = transport(ID_SERVICE, _signed(mine, data))
+    if status != 200:
+        raise ValueError(_why(status, answer, "CrossCrease does not answer. Try again later." if status == 502 else answer.get("error") or "CrossCrease did not take this request."))
+    return answer
+
+
+def safety(identity_file, transport=post):
+    """{"password": bool, "discord": the name there or ""}: what this ID has for getting back in."""
+    me = _own(identity_file, {"op": "state"}, transport).get("self")
+    if not isinstance(me, dict) or not isinstance(me.get("hasPassword"), bool):
+        raise ValueError("CrossCrease's answer makes no sense.")
+    return {"password": me["hasPassword"], "discord": _short(me.get("discord"))}
+
+
+def first_password(identity_file, new, transport=post):
+    """The first password of this ID. It is not kept, logged or sent anywhere else."""
+    if not isinstance(new, str) or not 8 <= len(new) <= 128 or any(ord(c) < 32 or ord(c) == 127 for c in new):
+        raise ValueError("A password has 8 to 128 characters.")
+    if safety(identity_file, transport)["password"]:
+        raise ValueError(HAS_ONE)
+    _own(identity_file, {"op": "password", "old": "", "new": new}, transport)
+
+
+def discord(identity_file, show, wait, transport=post):
+    """Connects Discord to this ID. show(url) opens the page in the browser; wait(seconds) is True when the player gives up. Returns the
+    name there, or None. Only this PC has the secret that collects the answer; CrossCrease tells us nothing but the name."""
+    poll = secrets.token_hex(32)
+    said = _own(identity_file, {"op": "discord_connect", "poll": hashlib.sha256(poll.encode()).hexdigest()}, transport)
+    state, url = said.get("state"), said.get("url")
+    if not isinstance(state, str) or not isinstance(url, str) or not url.startswith("https://discord.com/oauth2/authorize?"):
+        raise ValueError("CrossCrease's answer makes no sense.")
+    show(url)
+    until = time.monotonic() + 600
+    while time.monotonic() < until:
+        if wait(2):
+            return None
+        status, answer = transport(ID_SERVICE, {"op": "discord_poll", "state": state, "poll": poll})
+        if status == 200 and isinstance(answer.get("connected"), str):
+            return _short(answer["connected"]) or "Discord"
+        if status not in (200, 429, 502, 503):               # a moment without an answer is no reason to stop
+            raise ValueError(answer.get("error") or "Discord was not connected.")
+    raise ValueError("That took too long. Start again.")
+
+
 def _public():
     request = urllib.request.Request(PUBLIC, headers={"Accept": "application/json", "User-Agent": "NHL24-Icehouse-launcher"})
     with urllib.request.urlopen(request, timeout=8) as answer:

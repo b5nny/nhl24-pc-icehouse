@@ -103,6 +103,7 @@ class Api:
         self._closed = threading.Event()
         self._who = None                 # the account of this start (account.fresh)
         self._signed = None              # {"on", "why"} of the game that runs: does it play online, and if not, why
+        self._discord = None            # set to stop waiting for Discord in the browser
         self._live = None                # the matches on the server now and its four numbers (online.live)
         self._live_missed, self._live_at = 0, 0.0          # tries in a row without an answer, and when the last one was
         self._theirs, self._theirs_at = None, None      # and on CrossCrease's servers; when they were asked
@@ -255,7 +256,7 @@ class Api:
             "diag": bool(prefs["diag"]), "auto_rosters": bool(prefs["auto_rosters"]), "auto_ratings": bool(prefs["auto_ratings"]),
             "ask_mods": bool(prefs["ask_mods"]), "gameplay": bool(prefs["gameplay"]), "mod_get": self._getting, "mod_get_problem": self._getting_problem,
             "backup": bool(prefs["backup"]), "hide": bool(prefs["hide"]), "stable": bool(prefs["stable"]),
-            "backups": backups, "online": {**online.status(self._root), "edited": self._edited(), "pro": bool(self._pro_kept()), "accounts": self._accounts_open(), "up": self._up, "news": self._news, "live": self._matches(), "counts": (self._live or {}).get("counts"), "roster": self._served_here(), "hide_name": bool(prefs["hide_name"]), "off": bool(prefs["online_off"]),
+            "backups": backups, "online": {**online.status(self._root), "edited": self._edited(), "pro": bool(self._pro_kept()), "accounts": self._accounts_open(), "up": self._up, "news": self._news, "live": self._matches(), "counts": (self._live or {}).get("counts"), "roster": self._served_here(), "hide_name": bool(prefs["hide_name"]), "safety_asked": bool(prefs["safety_asked"]), "off": bool(prefs["online_off"]),
                                            "mod": self._mod_refused(mods.inside(self._mod_root())) if have and have["ready"] else None,
                                            "one": online.one_play(self._root, engine), "now": self._signed if mine else None},
             "friends": {"on": self._friends_open(), "id": crosscrease.there(crosscrease.identity_file())},
@@ -656,6 +657,37 @@ class Api:
         online.signed_out(self._root)
         if not config.load(self._root).get("online_name") and online.NAME.match(name):
             online.set_name(self._root, name)
+
+    def _my_id(self):
+        """Only for a player who is signed in with the CrossCrease ID of this PC: nothing of this is there before accounts are open."""
+        mine, path = account.load(self._root, str(online._server(self._root)["server"])), crosscrease.identity_file()
+        if not mine:
+            raise ValueError("Sign in with CrossCrease first.")
+        if crosscrease.current(path) != mine["id"]:
+            raise ValueError("There is another CrossCrease ID on this PC now. Sign in again.")
+        return path
+
+    @_answer
+    def account_safety(self):
+        """Whether the player can get back in on another PC. Not in state(): the Discord name has no place in a report."""
+        return crosscrease.safety(self._my_id())
+
+    @_answer
+    def account_password(self, new):
+        crosscrease.first_password(self._my_id(), new)
+
+    @_answer
+    def account_discord(self):
+        """Answers when the player is done in the browser, or gave up."""
+        mine, self._discord = threading.Event(), None
+        who = self._my_id()
+        self._discord = mine
+        return {"discord": crosscrease.discord(who, webbrowser.open, lambda s: mine.wait(s) or self._closed.is_set())}
+
+    @_answer
+    def account_discord_stop(self):
+        if self._discord:
+            self._discord.set()
 
     def _matches(self):
         """Ours first; None when neither server says anything."""

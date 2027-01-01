@@ -1,4 +1,5 @@
 """The player's account, with a stand-in for the server's account service."""
+import hashlib
 import json
 import os
 import time
@@ -184,3 +185,68 @@ def test_a_server_that_needs_accounts(ready, root, main, open_accounts, service)
     assert "needs an account" in play(ready)["why"]
     ready.account_sign_in()
     assert play(ready)["on"]
+
+
+class CrossCrease:
+    """Their service, for a password and Discord."""
+    def __init__(self):
+        self.password, self.discord, self.asked, self.polls, self.says = False, "", [], 0, None
+
+    def __call__(self, url, body, token=None, ca=None):
+        assert url == crosscrease.ID_SERVICE and token is None and ca is None            # never our server
+        data = json.loads(body["payload"]) if "payload" in body else body
+        self.asked.append(data)
+        if data["op"] == "state":
+            return 200, {"self": {"hasPassword": self.password, "discord": self.discord}, "friends": []}
+        if data["op"] == "password":
+            assert data["old"] == ""
+            self.password = True
+            return 200, {"ok": True, "secret": "b" * 64}
+        if data["op"] == "discord_connect":
+            self.poll = data["poll"]
+            return 200, {"state": "s" * 32, "url": self.says or "https://discord.com/oauth2/authorize?state=s", "expires": 1}
+        assert data["op"] == "discord_poll" and hashlib.sha256(data["poll"].encode()).hexdigest() == self.poll and "id" not in body
+        self.polls += 1
+        return [(200, {"pending": True}), (503, {"error": "busy"}), (200, {"connected": "Har-bor"})][min(self.polls, 3) - 1]
+
+
+@pytest.fixture
+def theirs(monkeypatch):
+    s = CrossCrease()
+    for work in (crosscrease.safety, crosscrease.first_password, crosscrease.discord):
+        monkeypatch.setattr(work, "__defaults__", (s,))
+    return s
+
+
+def test_a_first_password_goes_only_to_crosscrease(root, ready, open_accounts, theirs, me):
+    assert "Sign in" in ready.account_safety()["error"] and "Sign in" in ready.account_password("long enough")["error"] and not theirs.asked     # not before accounts are open and in use
+    assert ready.account_sign_in() == {} and ready.account_safety() == {"password": False, "discord": ""}
+    before = me.read_bytes()
+    for bad in ("short", "x" * 129, "with a\nline", None):
+        assert "8 to 128" in ready.account_password(bad)["error"]
+    assert ready.account_password("correct horse 9") == {} and ready.account_safety()["password"] is True and me.read_bytes() == before
+    assert "has a password already" in ready.account_password("another one 9")["error"]
+    assert sum(a["op"] == "password" for a in theirs.asked) == 1
+    for folder, _, names in os.walk(root):
+        for n in names:
+            with open(os.path.join(folder, n), "rb") as f:
+                assert b"correct horse" not in f.read(), n
+    assert "correct horse" not in json.dumps(ready.state())
+    me.write_text(json.dumps({"id": "c" * 32, "secret": "b" * 64}))
+    assert "another CrossCrease ID" in ready.account_password("long enough")["error"]
+
+
+def test_discord_is_connected_in_the_browser(theirs, me):
+    shown = []
+    assert crosscrease.discord(me, shown.append, lambda s: False) == "Har-bor" and theirs.polls == 3
+    assert shown == ["https://discord.com/oauth2/authorize?state=s"] and theirs.poll not in json.dumps(shown)
+    assert crosscrease.discord(me, shown.append, lambda s: True) is None                 # the player gave up
+    theirs.says = "https://discord.com.example/oauth2/authorize?"
+    with pytest.raises(ValueError, match="no sense"):
+        crosscrease.discord(me, shown.append, lambda s: False)
+    assert len(shown) == 2
+
+
+def test_the_suggestion_is_made_once(ready, open_accounts):
+    assert ready.state()["online"]["safety_asked"] is False
+    assert ready.set_pref("safety_asked", True) == {} and ready.state()["online"]["safety_asked"] is True
