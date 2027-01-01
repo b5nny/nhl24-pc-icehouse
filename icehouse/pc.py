@@ -27,6 +27,26 @@ def cards():
     return sorted(out.items(), key=lambda c: -c[1])
 
 
+def driver_version():
+    """The version of the graphics driver of the first card, e.g. "32.0.15.6094"; None when Windows does not say."""
+    if os.name != "nt":
+        return None
+    import winreg
+    try:
+        first = cards()[0][0]
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, VIDEO) as cls:
+            for i in range(100):
+                try:
+                    with winreg.OpenKey(cls, f"{i:04d}") as k:
+                        if str(winreg.QueryValueEx(k, "DriverDesc")[0]) == first:
+                            return str(winreg.QueryValueEx(k, "DriverVersion")[0])
+                except OSError:
+                    continue
+    except (OSError, IndexError):
+        pass
+    return None
+
+
 def ram():
     import ctypes
 

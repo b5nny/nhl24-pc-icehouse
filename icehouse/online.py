@@ -143,7 +143,9 @@ def news(root):
         return None
     said = {"open": data["open"], "text": _line(data.get("message"))}
     if isinstance(data.get("mods"), list):                 # an older server does not know about mods
-        said["mods"] = [{"name": _line(m.get("name")), "version": _line(m.get("version"))} for m in data["mods"][:20] if isinstance(m, dict)]
+        said["mods"] = [{"name": _line(m.get("name")), "version": _line(m.get("version")),
+                         **({"gameplay": m["gameplay"].lower()} if isinstance(m.get("gameplay"), str) and re.fullmatch("[0-9a-fA-F]{64}", m["gameplay"]) else {})}
+                        for m in data["mods"][:20] if isinstance(m, dict)]      # "gameplay": the gameplay file the server expects, when it says
     if data.get("crosscrease") is True:
         said["crosscrease"] = True
     if data.get("live") is True:                           # it has a list of the matches that are played now

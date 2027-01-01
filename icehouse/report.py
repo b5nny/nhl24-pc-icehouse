@@ -12,9 +12,13 @@ from . import launch
 
 TAIL = 60_000_000        # a whole online match: the game writes over 1 MB a minute, and it zips well
 
-def scrub(text, folders):
-    """Sign-in tokens go first. folders: {token: path}. The longest path goes first, then the user's and the PC's name."""
+def scrub(text, folders, hide=()):
+    """Sign-in tokens go first. folders: {token: path}. hide: words such as the server's address, which become <server>.
+    The longest path goes first, then the user's and the PC's name."""
     text = launch.no_sign_in(text)
+    for word in hide:
+        if word and len(word) > 3:
+            text = re.sub(r"(?<![\w.])" + re.escape(word) + r"(?![\w.])", "<server>", text, flags=re.I)
     for token, path in sorted(folders.items(), key=lambda f: -len(f[1] or "")):
         if path and len(path) > 3:
             p = r"[\\/]+".join(map(re.escape, re.split(r"[\\/]+", path.rstrip("\\/"))))
@@ -35,7 +39,7 @@ def tail(path, size=TAIL):
         return None
 
 
-def make(root, facts, logs, folders, player=""):
+def make(root, facts, logs, folders, player="", hide=()):
     """facts: plain values for report.txt. logs: {name in the zip: path}. Returns the zip's path."""
     os.makedirs(os.path.join(root, "logs"), exist_ok=True)
     logs_dir = os.path.join(root, "logs")
@@ -44,10 +48,10 @@ def make(root, facts, logs, folders, player=""):
     facts = {"time": time.strftime("%Y-%m-%d %H:%M"), "windows": platform.platform(), **facts}
     with zipfile.ZipFile(path + ".tmp", "w", zipfile.ZIP_DEFLATED) as z:
         # the values are scrubbed before JSON doubles their backslashes
-        z.writestr("report.txt", scrub(json.dumps(facts, indent=2, ensure_ascii=False).replace("\\\\", "\\"), folders))
+        z.writestr("report.txt", scrub(json.dumps(facts, indent=2, ensure_ascii=False).replace("\\\\", "\\"), folders, hide))
         for name, log in logs.items():
             text = tail(log)
             if text is not None:
-                z.writestr(name, scrub(text, folders))
+                z.writestr(name, scrub(text, folders, hide))
     os.replace(path + ".tmp", path)
     return path

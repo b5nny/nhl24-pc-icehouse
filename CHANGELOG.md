@@ -6,6 +6,8 @@ What changed in each version, for players.
 
 ## 0.1.3 (not released yet)
 
+- Ready to test?, not tried in the game yet: a button on the Multiplayer tab that checks your game files, engine, player name and the server before you press Play, and says in plain words why two players would not be paired (a mod of the same version with another gameplay file, roster edits, a closed server). Play asks the same when the server names the gameplay file it expects.
+- The report now also holds the graphics driver, the engine's and launcher's file codes, what the server said about mods, and the Ready to test result. The server's address is taken out of it, and the launcher shows the file when it is made. Nothing is sent by itself.
 - Multiplayer: save a player name once. After that the button at the top right is Play online, and the game signs in by itself, with your own engine, saves and settings.
 - When the server is off, or your game has roster edits or a mod package, the game starts offline and the launcher says why.
 - Two buttons at the top right once a player name is saved: Play online and Play offline. Play offline does not contact the online server at all when it starts the game. Not tried with the real game yet.

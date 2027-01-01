@@ -5,6 +5,7 @@ import contextlib
 import functools
 import io
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -13,7 +14,7 @@ import webbrowser
 import zipfile
 import zlib
 
-from . import __version__, account, archive, chel, config, controls, crosscrease, dlss5, download, engines, feed, gameplay, home, install, launch, mods, nvidia, online, pc, pings, pro, report, roster, saves, served, update, xlsx
+from . import __version__, account, archive, chel, config, controls, crosscrease, dlss5, download, engines, feed, gameplay, gfxprofile, home, install, launch, mods, nvidia, online, pc, pings, pro, ready, report, roster, saves, served, update, xlsx
 
 RUNNING = "NHL 24 is running. Close it first."
 BUSY = "Something is still being installed."
@@ -1045,6 +1046,11 @@ class Api:
             mod, refused = self._mod_online() if online_play else None, None
             if online_play:
                 refused = self._tell(mod)
+            if online_play and mod and not refused and (news := self._news):
+                want, have_code = ready.expected(news, mod), mod["gameplay"]
+                if want and want != have_code:
+                    ask.append(f"Your gameplay file ({ready.short(have_code) or 'none'}) is not the one the server expects ({ready.short(want)}): you would not be paired with other testers. "
+                               "Put the mod in again from the Mods tab.")
             if mod and refused:
                 ask.append("Your game has a mod package in it, and the server does not take it now. Both players need the same game files. "
                            "You can remove it on the Mods tab.")
@@ -1378,10 +1384,81 @@ class Api:
             engine = engines.chosen(self._root)
             saves.restore(self._root, engine, engines.user_dir(engine), name)
 
+    def _ready_facts(self):
+        """What ready.check needs: read from this PC and from the server's last answer. Hashes are of files, never of anything personal."""
+        engine, prefs = engines.chosen(self._root), config.load(self._root)
+        have, mod = install.installed(self._game_dir()), mods.inside(self._mod_root())
+        path = gameplay.of(self._mod_root()) if mod else None
+        status, news = online.status(self._root), self._news
+        launcher = ready.launcher_file()
+        return {
+            "game_ready": bool(have and have["ready"]), "running": bool(self._running()),
+            "engine_ok": bool(engine["installed"] and online.one_play(self._root, engine)), "engine_version": engine["version"],
+            "engine_hash": ready.sha256_of(engine["exe"]) if engine["installed"] else None,
+            "launcher_version": __version__, "launcher_hash": ready.sha256_of(launcher) if launcher else None,
+            "server": bool(status["server"]), "up": self._up, "news": news, "name": status["name"], "account": status.get("account"),
+            "offline_pref": bool(prefs["online_off"]),
+            "mod": mod, "mod_problem": self._mod_refused(mod) if mod and news else None,
+            "gameplay_switch": bool(prefs["gameplay"]), "gameplay": gameplay.mark(path) if path else "",
+            "edited": bool(self._edited()), "pro": bool(self._pro_kept()),
+            "gfx": self._gfx_lines(),
+            "gpu": (self._pc or {}).get("gpu_name"), "driver": pc.driver_version(), "driver_error": (prefs.get("last_run") or {}).get("driver")}
+
+    def _gfx_lines(self):
+        """[GFX-nnn] lines of the last run: from the engine's own log, else the launcher's copy of it. [] for engines without the codes."""
+        engine, found = engines.chosen(self._root), []
+        for path in (os.path.join(engines.user_dir(engine), "log", "shad_log.txt"), os.path.join(self._root, "logs", launch.LOG)):
+            text = report.tail(path, 4_000_000)
+            found = ready.gfx_lines(report.scrub(text, self._folders(), (online._server(self._root).get("server"),))) if text else []
+            if found:
+                break
+        return found
+
+    def _gfx_choice(self, width=None, height=None):
+        engine = engines.chosen(self._root)
+        path = engines.config_file(engine)
+        now = config.read_engine(path) if path and engine["installed"] else None
+        if not now:
+            raise ValueError("Set up the game first: these settings belong to the game engine.")
+        screen = (int(width), int(height)) if isinstance(width, (int, float)) and isinstance(height, (int, float)) and width > 0 and height > 0 else None
+        return engine, path, now, gfxprofile.recommend(self._pc.get("gpu_name"), self._pc.get("vram"), screen, want=now["size"])
+
+    @_answer
+    def graphics_recommend(self, width=None, height=None):
+        """What suits this card, next to what is set now. Changes nothing."""
+        engine, path, now, rec = self._gfx_choice(width, height)
+        return {**rec, "now": {k: now[k] for k in ("size", "upscale", "sharpen")}, "same": all(now[k] == rec[k] for k in ("size", "upscale", "sharpen"))}
+
+    @_answer
+    def graphics_apply(self, width=None, height=None):
+        """Write the recommendation. The player changes anything on the Graphics tab afterwards. DLSS only when this engine and card can do it
+        and NVIDIA's files are already there; else FSR. Frame cap, PS4 Pro mode and game memory are not touched."""
+        self._free()
+        engine, path, now, rec = self._gfx_choice(width, height)
+        if "upscale" in engine["lacks"] or "size" in engine["lacks"]:
+            raise ValueError("Change this in the engine itself.")
+        can = self._nvidia(engine)
+        if rec["upscale"] == "dlss" and not (can and can["dlss"] and can["here"]):
+            rec = {**rec, "upscale": "fsr"}
+        for name in ("size", "upscale", "sharpen"):
+            config.write_engine(path, name, rec[name])
+        return {"size": rec["size"], "upscale": rec["upscale"], "sharpen": rec["sharpen"]}
+
+    @_answer
+    def ready_check(self):
+        """"Ready to test?": asks the server again, then lists what would stop two players meeting. Nothing is sent but the usual question."""
+        self._ask_server()
+        return ready.check(self._ready_facts())
+
     @_answer
     def make_report(self):
         state, engine = self.state(), engines.chosen(self._root)
         facts = {k: state[k] for k in ("version", "game", "pc", "last_run", "problem", "stable", "main_version")}
+        check = ready.check(self._ready_facts())
+        facts["pc"] = {**facts["pc"], "graphics_driver": pc.driver_version()}
+        facts["graphics codes"] = self._gfx_lines() or "none (the engine writes none, or nothing was logged)"
+        facts["ready to test"] = {"ready": check["ready"], "files": check["code"], "checks": [f"{i['level']}: {i['title']}: {i['text']}" for i in check["items"]]}
+        facts["server said"] = {k: v for k, v in (self._news or {}).items() if k in ("open", "text", "mods", "own_rosters")} or None
         facts["engine"] = {k: state["engine"][k] for k in ("kind", "version", "settings", "shared", "installed")}
         facts["Ones Now and World of CHEL"] = state["chel"]
         facts["roster tools"] = {**state["tools"], "build": roster.known_build()}
@@ -1390,9 +1467,9 @@ class Api:
         files = {prefs.get(key) or name: os.path.join(logs, name) for key, name in (("log_name", launch.LOG), ("log_before", launch.LOG_PREVIOUS), ("", "roster-tools.log"))}
         if not state["engine"]["shared"]:          # the shared folder's log may be from another game
             files["engine.log"] = os.path.join(user, "log", "shad_log.txt")
-        path = report.make(self._root, facts, files, self._folders(), online.status(self._root)["name"])
+        path = report.make(self._root, facts, files, self._folders(), online.status(self._root)["name"], hide=(online._server(self._root).get("server"),))
         if self._window:
-            os.startfile(logs)
+            subprocess.Popen(["explorer", "/select,", path], creationflags=launch.NO_WINDOW)      # the file, ready to send
         return {"name": os.path.basename(path)}
 
     @_answer
