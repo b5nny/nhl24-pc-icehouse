@@ -57,6 +57,25 @@ def test_nothing_is_measured_without_relays_and_nothing_waits(monkeypatch):
     assert p.known() == {}                                 # the relays were switched off
 
 
+def test_relays_come_and_go(monkeypatch):
+    go, answers = threading.Event(), {"192.0.2.9": 62, "192.0.2.10": 28, "192.0.2.12": 75, "192.0.2.13": 30}
+    go.set()
+    monkeypatch.setattr(pings, "lowest", lambda host: go.wait(5) and answers.get(host))
+    p = pings.Pings()
+    p.look("192.0.2.9", {"west": "192.0.2.10", "east": "192.0.2.11"})
+    wait(lambda: p.known() == {"home": 62, "west": 28})            # east froze
+    go.clear()
+    p.look("192.0.2.9", {"west": "192.0.2.10", "east2": "192.0.2.12"})
+    assert p.known() == {"home": 62, "west": 28}                   # a Play meanwhile still tells these
+    go.set()
+    wait(lambda: p.known() == {"home": 62, "west": 28, "east2": 75})
+    go.clear()
+    p.look("192.0.2.9", {"west": "192.0.2.13"})                    # another machine under the old name; east2 is switched off
+    assert p.known() == {"home": 62}
+    go.set()
+    wait(lambda: p.known() == {"home": 62, "west": 30})
+
+
 def test_the_server_hears_the_pings_and_the_page_no_address(ready, root, says, monkeypatch):
     monkeypatch.setattr(pings, "lowest", lambda host: 28 if host == "192.0.2.10" else 62)
     monkeypatch.setattr(online, "_server", lambda root: {**online.SERVER, "server": "192.0.2.9"})
