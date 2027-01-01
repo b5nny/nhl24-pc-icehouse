@@ -1,4 +1,4 @@
-# Graphics profiles (change 274) - not in the page yet, not tried on any card
+# Graphics profiles (change 275) - not in the page yet, not tried on any card
 
 `icehouse/gfxprofile.py` turns card name, card memory and screen into size, upscaler and sharpening:
 NVIDIA RTX gets DLSS (if the engine has it), every other card FSR, 720p none. Largest size by card memory:
