@@ -150,6 +150,8 @@ def news(root):
         said["live"] = True
     if data.get("own_rosters") is True:                    # the game takes the server's roster, whatever the player's own one is
         said["own_rosters"] = True
+    if data.get("roster_info") is True:                    # it has a page about the roster it gives every game (served.py)
+        said["roster_info"] = True
     if relays := pings.sites(data.get("relays")):
         said["relays"] = relays
     if data.get("accounts") is True:
@@ -188,21 +190,29 @@ def tell(root, mod, hide=None, ms=None):
 
 def _asked(root, method, path, says=None, most=NEWS_MAX):
     """The server's answer to the launcher, a dict; empty when there is none that makes sense."""
+    try:
+        data = json.loads(_body(root, method, path, says, most) or b"{}")
+    except (ValueError, RecursionError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _body(root, method, path, says=None, most=NEWS_MAX):
+    """The bytes of the server's answer, None when there is none or it is longer than `most`."""
     server = _server(root)
     if not ADDRESS.match(str(server["server"])):
-        return {}
+        return None
     link = http.client.HTTPConnection(server["server"], int(server["web_port"]), timeout=WAIT_S)
     try:
         link.request(method, path, None if says is None else json.dumps(says).encode(),
                      {"Accept": "application/json", **({} if says is None else {"Content-Type": "application/json"})})
         answer = link.getresponse()
         body = answer.read(most + 1)
-        data = json.loads(body) if answer.status == 200 and len(body) <= most else None
-    except (OSError, ValueError, http.client.HTTPException, RecursionError):
-        return {}
+        return body if answer.status == 200 and len(body) <= most else None
+    except (OSError, ValueError, http.client.HTTPException):
+        return None
     finally:
         link.close()
-    return data if isinstance(data, dict) else {}
 
 
 def _line(text):

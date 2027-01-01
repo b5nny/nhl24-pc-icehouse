@@ -13,7 +13,7 @@ import webbrowser
 import zipfile
 import zlib
 
-from . import __version__, account, archive, chel, config, controls, crosscrease, dlss5, download, engines, feed, gameplay, home, install, launch, mods, nvidia, online, pc, pings, pro, report, roster, saves, update, xlsx
+from . import __version__, account, archive, chel, config, controls, crosscrease, dlss5, download, engines, feed, gameplay, home, install, launch, mods, nvidia, online, pc, pings, pro, report, roster, saves, served, update, xlsx
 
 RUNNING = "NHL 24 is running. Close it first."
 BUSY = "Something is still being installed."
@@ -86,6 +86,8 @@ class Api:
         self._window = None
         self._game = launch.Game(self._root, self._ended)
         self._pings = pings.Pings()
+        self._served = None              # the roster and the rules that the server gives every game (served.about)
+        self._lists = served.Lists(self._root)
         self._tools = roster.Tools(self._root)
         self._lock = threading.RLock()
         self._job = None                 # {"kind", "text", "done", "total"} while one runs
@@ -249,7 +251,7 @@ class Api:
             "diag": bool(prefs["diag"]), "auto_rosters": bool(prefs["auto_rosters"]), "auto_ratings": bool(prefs["auto_ratings"]),
             "ask_mods": bool(prefs["ask_mods"]), "gameplay": bool(prefs["gameplay"]), "mod_get": self._getting, "mod_get_problem": self._getting_problem,
             "backup": bool(prefs["backup"]), "hide": bool(prefs["hide"]), "stable": bool(prefs["stable"]),
-            "backups": backups, "online": {**online.status(self._root), "edited": self._edited(), "pro": bool(self._pro_kept()), "accounts": self._accounts_open(), "up": self._up, "news": self._news, "live": self._matches(), "hide_name": bool(prefs["hide_name"]), "off": bool(prefs["online_off"]),
+            "backups": backups, "online": {**online.status(self._root), "edited": self._edited(), "pro": bool(self._pro_kept()), "accounts": self._accounts_open(), "up": self._up, "news": self._news, "live": self._matches(), "roster": self._served_here(), "hide_name": bool(prefs["hide_name"]), "off": bool(prefs["online_off"]),
                                            "mod": self._mod_refused(mods.inside(self._mod_root())) if have and have["ready"] else None,
                                            "one": online.one_play(self._root, engine), "now": self._signed if mine else None},
             "friends": {"on": self._friends_open(), "id": crosscrease.there(crosscrease.identity_file())},
@@ -612,6 +614,7 @@ class Api:
     def _ask_server(self):
         self._up = online.reach(self._root)
         self._news = online.news(self._root) if self._up else None
+        self._served = served.about(self._root) if (self._news or {}).get("roster_info") else None
         relays = (self._news or {}).pop("relays", {})          # their addresses don't go to the page
         if self._news and not self._running():
             self._pings.look(online._server(self._root)["server"], relays)
@@ -666,6 +669,21 @@ class Api:
     def online_look(self):
         """Ask the server whether it is there. The page does this while the Play or the Multiplayer tab is open."""
         self._ask_server()
+
+    def _served_here(self):
+        """What the page shows about the server's roster: {"one": the one for this game or None, "mod": this game's mod, "rules"}."""
+        if not self._served or not self._served["rosters"]:
+            return None
+        mod = mods.inside(self._mod_root())
+        return {"one": served.mine(self._served, mod), "mod": mod and f"{mod['name']} {mod['version']}", "rules": self._served["rules"]}
+
+    @_answer
+    def online_changes(self, find="", most=served.SHOWN):
+        """What was changed in the server's roster for this game. The list is fetched the first time somebody looks."""
+        one = (self._served_here() or {}).get("one")
+        if not one or not one["list"]:
+            return {"error": "The server has no list of changes for your game now."}
+        return self._lists.page(one["list"], find, most)
 
     def _edited(self):
         """The game has roster edits of the launcher's. Only the roster tools know; what they said last is kept."""
