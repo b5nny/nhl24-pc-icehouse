@@ -13,6 +13,7 @@ What changed in each version, for players.
 - Online play with a mod, such as the Center Ice mod, when the person who runs the server allows it. You only meet players with the same version of it and the same gameplay setting. Otherwise the game starts offline, as before, and the launcher says why.
 - X-Factors off for every player, offline too: a switch on the Updates tab of the roster tools, off at first. Saved rosters and running Franchise and Be a Pro saves keep their own. One click brings X-Factors back.
 - Your own roster edits no longer keep you offline when the server gives every player the same roster. Your own is back when the game starts again.
+- Lower ping, not tested yet: when the server has relays in other places, the launcher measures how far you are from each, in the background, and tells the server when you press Play. The server then picks the best way for each match.
 - PS4 Pro mode can stay on when Play NHL 24 signs in to play online.
 - Two switches on the Multiplayer tab, not tested yet: unlock all arenas and players in Ones Now, and skip the World of CHEL tutorials. They are off until you turn them on, and only there in launchers that came with them.
 - CrossCreaseNet: sign in on the Multiplayer tab with your CrossCrease ID, and see your friends and chat on the Friends tab, with everyone else who is registered, whether they are playing, and a button to add them. Each is only there when the server offers it.

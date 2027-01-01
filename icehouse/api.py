@@ -13,7 +13,7 @@ import webbrowser
 import zipfile
 import zlib
 
-from . import __version__, account, archive, chel, config, controls, crosscrease, dlss5, download, engines, feed, gameplay, home, install, launch, mods, nvidia, online, pc, pro, report, roster, saves, update, xlsx
+from . import __version__, account, archive, chel, config, controls, crosscrease, dlss5, download, engines, feed, gameplay, home, install, launch, mods, nvidia, online, pc, pings, pro, report, roster, saves, update, xlsx
 
 RUNNING = "NHL 24 is running. Close it first."
 BUSY = "Something is still being installed."
@@ -85,6 +85,7 @@ class Api:
         self._root = root or home()
         self._window = None
         self._game = launch.Game(self._root, self._ended)
+        self._pings = pings.Pings()
         self._tools = roster.Tools(self._root)
         self._lock = threading.RLock()
         self._job = None                 # {"kind", "text", "done", "total"} while one runs
@@ -600,7 +601,8 @@ class Api:
         can't play online with these files, or None. A mod that is not allowed is told too: a game that is started anyway then meets nobody.
         An older server is not told: without a mod all is as before. One with a list of matches also hears whether the player's name may be in it."""
         news, hide = self._news or {}, config.load(self._root)["hide_name"]
-        said = online.tell(self._root, mod, *((bool(hide),) if news.get("live") else ())) if "mods" in news or news.get("live") else None
+        ms = self._pings.known()
+        said = online.tell(self._root, mod, *((bool(hide),) if news.get("live") else ()), **({"ms": ms} if ms else {})) if "mods" in news or news.get("live") else None
         return self._mod_refused(mod) or said
 
     def _online_patches(self, own, mod):
@@ -610,6 +612,9 @@ class Api:
     def _ask_server(self):
         self._up = online.reach(self._root)
         self._news = online.news(self._root) if self._up else None
+        relays = (self._news or {}).pop("relays", {})          # their addresses don't go to the page
+        if self._news and not self._running():
+            self._pings.look(online._server(self._root)["server"], relays)
         if not (self._news or {}).get("live"):
             self._live = None
         if self._news:                   # a server that does not answer for a moment does not close the friends page

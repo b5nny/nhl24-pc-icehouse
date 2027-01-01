@@ -11,7 +11,7 @@ import socket
 import sys
 import zipfile
 
-from . import account, config, download, engines, update
+from . import account, config, download, engines, pings, update
 
 FOLDER = "icehouse-online"
 EXE = "nhl24_new.exe"
@@ -150,6 +150,8 @@ def news(root):
         said["live"] = True
     if data.get("own_rosters") is True:                    # the game takes the server's roster, whatever the player's own one is
         said["own_rosters"] = True
+    if relays := pings.sites(data.get("relays")):
+        said["relays"] = relays
     if data.get("accounts") is True:
         said["accounts"] = {"needed": data.get("account_needed") is True}     # whether nobody plays without one
     return said
@@ -174,10 +176,11 @@ def matches(root):
     return sorted(found, key=lambda m: -m["seconds"])
 
 
-def tell(root, mod, hide=None):
+def tell(root, mod, hide=None, ms=None):
     """Say which mod is in the game that starts now: None, or {"name", "version", "gameplay"}. The game itself can't: its roster value is
-    the server's own, and a mod's gameplay values are patches of the running game. None when the server takes it, else why not."""
-    data = _asked(root, "POST", GAME, {"icehouse_game": 1, "name": status(root)["name"], "mod": mod, **({} if hide is None else {"hide_name": hide})})
+    the server's own, and a mod's gameplay values are patches of the running game. None when the server takes it, else why not.
+    ms: how far this PC is from the server and its relays (pings.py)."""
+    data = _asked(root, "POST", GAME, {"icehouse_game": 1, "name": status(root)["name"], "mod": mod, **({} if hide is None else {"hide_name": hide}), **({"pings": ms} if ms else {})})
     if data.get("icehouse_game") == 1 and data.get("ok") is True:
         return None
     return _line(data.get("message")) or "the server did not take the list of your game files"
