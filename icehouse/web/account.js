@@ -29,7 +29,7 @@ function accountPart({ state, esc, set, call, say, draw, tab, box, closeBox }) {
     return set('Get back in on another PC', have.length ? `Your CrossCrease ID has ${have.join(' and ')}. To change or remove it, use the CrossCrease launcher` : '<b class="warn">No password or Discord yet.</b> If you lose this PC, you lose your account',
       `<div class="row">${safe.discord ? '' : btn('discord', 'Connect Discord')}${safe.password ? '' : btn('password', 'Set a password')}</div>`);
   }
-  const passwordBox = () => box('Set a password', '<p>For your CrossCrease ID, 8 to 128 characters. It goes straight to CrossCrease and is not saved on this PC. Nobody can send it to you again, so write it down.</p><div class="row"><input id="ccpw" type="password" maxlength="128" autocomplete="new-password" placeholder="Password" aria-label="Password"><input id="ccpw2" type="password" maxlength="128" autocomplete="new-password" placeholder="Again" aria-label="Password again"></div><p id="ccpwno" class="err" role="alert"></p>', '<button class="btn main" data-safe="save">Set password</button>');
+  const passwordBox = () => box('Set a password', '<p>For your CrossCrease ID, 8 to 128 characters. It goes straight to CrossCrease and is not saved on this PC. Nobody can send it to you again, so write it down.</p><div class="pw"><input id="ccpw" type="password" maxlength="128" autocomplete="new-password" placeholder="Password" aria-label="Password"><input id="ccpw2" type="password" maxlength="128" autocomplete="new-password" placeholder="Again" aria-label="Password again"></div><p id="ccpwno" class="pp err" role="alert"></p>', '<button class="btn main" data-safe="save">Set password</button>');
   const askPassword = () => { passwordBox(); document.querySelector('#ccpw').focus(); };
   async function connect() {
     if (waiting) return;
@@ -56,7 +56,7 @@ function accountPart({ state, esc, set, call, say, draw, tab, box, closeBox }) {
     const btn = (what, name) => `<button class="btn s" data-acc="${what}"${off || busy ? ' disabled' : ''}>${name}</button>`;
     if (o().account) return set('Account', 'You are signed in with your CrossCrease ID', `<div class="row"><b>${esc(o().name)}</b>${btn('out', 'Sign out')}</div>`) + safety(off);
     if (!o().accounts) return '';
-    const why = o().news.accounts.needed ? 'This server needs one to play online' : 'Play under your CrossCrease name';
+    const why = (o().news.accounts.needed ? 'This server needs one to play online. ' : '') + 'You play under your CrossCrease name, and it stays';
     const fields = asked.map((k) => `<input type="text" data-accin="${k}" maxlength="${LABEL[k][1]}" placeholder="${LABEL[k][0]}" aria-label="${LABEL[k][0]}" value="${esc(typed[k] || '')}"${off || busy ? ' disabled' : ''}>`).join('');
     return state().friends.id ? set('Account', `${why}. You do this once, then Play signs you in. ${TIP}`, `<div class="row">${fields}${btn('in', busy ? 'Signing in...' : 'Sign in with CrossCrease')}</div>`)
       : set('Account', `${why}. Join with a name in the CrossCrease launcher, then come back here`, `<div class="row"><button class="btn s" data-link="crosscrease">Get the CrossCrease launcher</button><button class="btn s" data-link="crosscreasenet">About</button></div>`);

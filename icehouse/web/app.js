@@ -122,7 +122,7 @@ function onlineNow() {                      // the four numbers of our server; n
 function live() {                           // the matches that are played on the server now; score and clock only when it knows them
   const all = S.online.live; if (!all) return '';
   const when = (m) => [m.game, m.mode, m.period ? [m.period, m.clock].filter(Boolean).join(' ') : m.seconds < 60 ? 'just started' : `${Math.floor(m.seconds / 60)} min`].filter(Boolean).map(esc).join(' &middot; ');
-  const one = (m) => { const ours = m.game === 'NHL 24'; return `<div class="lm"><div>${side(m.home, m.home_team, ours)}</div><div class="ls">${RINK}<span class="lv">Live</span><b>${m.score ? `${m.score[0]} : ${m.score[1]}` : 'vs'}</b><small>${when(m)}</small></div><div>${side(m.away, m.away_team, ours)}</div></div>`; };
+  const one = (m) => { const ours = m.game === 'NHL 24'; return `<div class="lm"><div>${side(m.home, m.home_team, ours)}</div><div class="ls"><div class="ice">${RINK}<b>${m.score ? `${m.score[0]} : ${m.score[1]}` : 'vs'}</b></div><small><span class="lv">Live</span> ${when(m)}</small></div><div>${side(m.away, m.away_team, ours)}</div></div>`; };
   return card('Live matches', all.some((m) => m.game !== 'NHL 24') ? 'With matches from CrossCrease' : '', all.length ? all.map(one).join('') : '<p class="pp">No matches right now.</p>');
 }
 // The roster and the rules that the server gives everybody online. Nothing of it changes the player's own game.

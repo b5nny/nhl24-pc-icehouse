@@ -80,7 +80,7 @@ def test_an_earlier_set_up_is_taken_over(ready, root, fake_exe):
     config.write_json(os.path.join(folder, "user", "icehouse_online.json"), {"username": "Earlier", "account_id": 7, "server": "1.2.3.4"})
     config.write_json(os.path.join(root, "online", "server.json"), {"server": "10.0.0.5", "p2p_port": 3659})
     assert ready.state()["online"] == {"installed": True, "name": "Earlier", "server": "10.0.0.5", "edited": False, "pro": False, "up": None, "news": None,
-                                       "off": False, "mod": None, "one": False, "now": None, "account": False, "accounts": False, "live": None, "roster": None, "hide_name": False}
+                                       "off": False, "mod": None, "one": False, "now": None, "account": False, "accounts": False, "live": None, "roster": None, "hide_name": False, "counts": None, "safety_asked": False}
     assert ready.play_online() == {}
     mine = config.read_json(os.path.join(folder, "user", "icehouse_online.json"))
     assert (mine["username"], mine["account_id"], mine["server"]) == ("Earlier", 7, "10.0.0.5")
@@ -346,7 +346,7 @@ def test_play_starts_offline_without_asking(ready, root, main, monkeypatch, what
 def test_play_offline_leaves_the_server_alone(ready, root, main, monkeypatch):
     config.write_json(os.path.join(main, "icehouse_online.json"), {"enabled": True, "username": "", "server": "192.0.2.9"})
     asked = []
-    for name in ("reach", "news", "tell", "matches"):
+    for name in ("reach", "news", "tell", "live"):
         monkeypatch.setattr(online, name, lambda *a, name=name, **k: asked.append(name))
     monkeypatch.setattr(ready._pings, "look", lambda *a: asked.append("pings"))
     assert ready.play(False, False, True) == {} and ready._signed == {"on": False, "why": None}
