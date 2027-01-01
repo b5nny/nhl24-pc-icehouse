@@ -108,6 +108,8 @@ class Api:
         self._live_missed, self._live_at = 0, 0.0          # tries in a row without an answer, and when the last one was
         self._theirs, self._theirs_at = None, None      # and on CrossCrease's servers; when they were asked
         self._news = None                # what the server says about online play (online.news)
+        self._seen = threading.Event()  # set: look now whether the player wants to be seen online on CrossCreaseNet
+        self._shows = None               # the thread that tells CrossCrease
         self._friends = False            # whether the server said that CrossCreaseNet is open
         self._chel_out = []              # the switches for Ones Now and World of CHEL that the last start left out
         self._up = None                  # whether the online server answered last time; None: not asked yet
@@ -129,12 +131,17 @@ class Api:
         threading.Thread(target=self._watch, daemon=True).start()
         threading.Thread(target=self._auto, daemon=True).start()
         threading.Thread(target=self._follow_mods, daemon=True).start()
+        self._shows = threading.Thread(target=self._show_online, daemon=True)
+        self._shows.start()
 
     def _finish(self):
         self._closed.set()
         self._get_stop.set()
+        self._seen.set()
         self._stop_job()
         self._tools.stop(roster.ANSWER_S)          # a write that has begun is finished first
+        if self._shows:
+            self._shows.join(3)                    # friends see at once that the launcher is closed; else after 45 seconds
 
     def _may_close(self):
         """The player closes the window. Not in the middle of a write, and unsaved roster edits are asked about."""
@@ -259,7 +266,7 @@ class Api:
             "backups": backups, "online": {**online.status(self._root), "edited": self._edited(), "pro": bool(self._pro_kept()), "accounts": self._accounts_open(), "up": self._up, "news": self._news, "live": self._matches(), "counts": (self._live or {}).get("counts"), "roster": self._served_here(), "hide_name": bool(prefs["hide_name"]), "safety_asked": bool(prefs["safety_asked"]), "off": bool(prefs["online_off"]),
                                            "mod": self._mod_refused(mods.inside(self._mod_root())) if have and have["ready"] else None,
                                            "one": online.one_play(self._root, engine), "now": self._signed if mine else None},
-            "friends": {"on": self._friends_open(), "id": crosscrease.there(crosscrease.identity_file())},
+            "friends": {"on": self._friends_open(), "id": crosscrease.there(crosscrease.identity_file()), "shown": bool(prefs["cc_online"])},
             "chel": {"on": {name: bool(prefs[name]) for name in chel.there(self._root, online.local(self._root))}, "fits": bool(engines.patch_file(engine)), "out": self._chel_out},
             "mod": self._mod_state(have, engine, prefs), "pro_size": self._pro_size(),
             "tools": self._tools_state(have), "pc": {**self._pc, "free": pc.free_gb(game)}}
@@ -765,6 +772,20 @@ class Api:
         if now != before:
             config.update(self._root, roster_edited=now or None, **({} if now else {"online_taken": None}))
         return now
+
+    def _show_online(self):
+        """While the launcher is open, in the tray or minimized too, and whatever the game does: friends see the player online. Not through the
+        Ice House server, so neither its restarts nor an offline game change it. Only when the player switched it on."""
+        seen, missed = False, 0
+        while not self._closed.is_set():
+            self._seen.clear()
+            want = bool(config.load(self._root)["cc_online"])
+            if want or seen:
+                code = crosscrease.show(crosscrease.identity_file(), want)
+                seen, missed = want, 0 if code == 200 else missed + 1
+            self._seen.wait(min(300, crosscrease.SHOWN_S * 2 ** min(missed, 5)))       # a service that is down is asked less and less
+        if seen:
+            crosscrease.show(crosscrease.identity_file(), False)
 
     def _edits_stop(self):
         """Roster edits keep the game offline, unless the server gives every player its own roster."""
@@ -1278,6 +1299,8 @@ class Api:
         if value and name in chel.LOCAL and name not in chel.there(self._root, online.local(self._root)):
             raise ValueError("This is only for tests with a server on this PC.")
         config.update(self._root, **{name: value})
+        if name == "cc_online":
+            self._seen.set()
 
     @_answer
     def set_priority(self, value):

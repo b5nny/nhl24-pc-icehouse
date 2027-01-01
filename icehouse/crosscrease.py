@@ -123,6 +123,18 @@ def ask(identity_file, op, fields=None, transport=post):
     return status, answer
 
 
+SHOWN_S = 15                        # as their launcher does (docs/PROTOCOL.md); they forget a launcher after 45 seconds
+
+
+def show(identity_file, on, transport=post):
+    """Tell CrossCrease that this launcher is open, so that the player is seen online there, or that it is not any more. Says nothing about
+    the game or this PC. Returns the status. The far offset leaves their list of all players out of the answer."""
+    mine = _identity(identity_file)
+    if not mine:
+        return 401
+    return transport(ID_SERVICE, _signed(mine, {"op": "players", "launcher": on, "offset": 1_000_000}), most=1 << 21)[0]
+
+
 # A way back to the ID when this PC is lost: a password, or Discord. CrossCrease keeps it, and it goes there straight from this PC. Only what
 # leaves the PC's secret as it is: changing a password gives it a new one, and that is for the CrossCrease launcher, whose file it is in.
 HAS_ONE = "Your CrossCrease ID has a password already. You can change it in the CrossCrease launcher."

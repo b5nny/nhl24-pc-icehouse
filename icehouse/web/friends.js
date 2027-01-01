@@ -1,6 +1,6 @@
 // The Friends tab: CrossCreaseNet's friends and chat. api.friends(op, fields) goes from this PC straight to CrossCrease (icehouse/crosscrease.py).
 // app.js gives what the page needs: state() is api.state()'s answer, tab() the tab that is on.
-function friendsPage({ state, tab, esc, set, card, box, closeBox, say, draw }) {
+function friendsPage({ state, tab, esc, set, tg, card, box, closeBox, say, draw }) {
   const GAMES = { 'nhl24-icehouse': 'NHL 24 (Ice House)' };
   const DOING = { online: 'in the menus', versus: 'in Online Versus', searching: 'looking for a match', match: 'in a match', chel: 'in World of CHEL' };
   let data = null, wrong = '', peer = null, lines = [], cursor = 0, text = '', nonce = '', query = '', found = null, blocked = null, everyone = null, more = [], pages = 0, asked = 0, looking = false, busy = false, again = false, at = 0, slow = 0;
@@ -97,12 +97,12 @@ function friendsPage({ state, tab, esc, set, card, box, closeBox, say, draw }) {
     const list = !data ? `<p class="pp">${wrong ? '' : 'Getting your friends...'}</p>` : found ? part('Found', found, relation) || '<p class="pp">Nobody has that name.</p>'
       : part('Friend requests', data.incoming, (p) => b('yes', p.id, 'Accept') + b('no', p.id, 'Decline')) + part('Online', up) + part('Offline', off) + part('Other chats', data.others) + part('Waiting for an answer', data.outgoing, (p) => b('cancel', p.id, 'Take back'))
         || '<p class="pp">No friends yet. Search for a player by name, or add one from the list.</p>';
-    const left = card('Friends', esc(data?.self?.name || ''), `${wrong ? `<div class="notice bad" role="status"><span>${esc(wrong)}</span></div>` : ''}<div class="row find"><input id="friendname" type="text" maxlength="32" placeholder="Find a player" aria-label="Find a player" value="${esc(query)}"><button class="btn s" data-fr="find">Search</button>${found ? '<button class="btn s" data-fr="clear">Clear</button>' : ''}</div><div class="scroll">${list}${data && !found ? others() : ''}</div>`);
+    const left = card('Friends', esc(data?.self?.name || ''), `${set('Show me online', 'Players on CrossCreaseNet see that you are here while ICEHOUSE is open, offline games too', tg('data-pref="cc_online"', state().friends.shown, 'Show me online'))}${wrong ? `<div class="notice bad" role="status"><span>${esc(wrong)}</span></div>` : ''}<div class="row find"><input id="friendname" type="text" maxlength="32" placeholder="Find a player" aria-label="Find a player" value="${esc(query)}"><button class="btn s" data-fr="find">Search</button>${found ? '<button class="btn s" data-fr="clear">Clear</button>' : ''}</div><div class="scroll">${list}${data && !found ? others() : ''}</div>`);
     const can = peer && (data?.peer !== peer.id || data.peerCanSend !== false);
     const chat = blocked ? card('Chat', '', `<p class="pp">You blocked ${esc(blocked.name)}.</p><div class="foot">${b('unblock', blocked.id, 'Unblock')}</div>`) : !peer ? card('Chat', '', '<p class="pp">Choose a player to chat with. Messages go straight from your PC to CrossCrease, which deletes them after 7 days. The Ice House server never gets them.</p>')
       : card(esc(peer.name), esc(doing(peer)), `<div class="scroll chat" role="log" aria-label="Messages">${lines.map((m) => `<p class="${m.mine ? 'me' : ''}"><span>${esc(m.text)}</span><small>${new Date(m.time * 1000).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</small></p>`).join('') || '<p class="none">No messages yet.</p>'}</div>
         <div class="foot"><input id="chattext" type="text" maxlength="240" placeholder="${can ? 'Write a message' : 'This player only takes messages from friends'}" aria-label="Message" value="${esc(text)}"${can ? '' : ' disabled'}><button class="btn" data-fr="send"${can ? '' : ' disabled'}>Send</button></div>
-        <div class="foot">${mine(peer.id) ? b('remove', peer.id, 'Remove friend') : [...(data?.outgoing || []), ...(data?.incoming || [])].some((p) => p.id === peer.id) ? '' : b('add', peer.id, 'Add friend')}${b('block', peer.id, 'Block')}</div>`);
+        <div class="foot">${can && state().friends.shown && peer.status !== 'offline' ? b('play', peer.id, 'Ask to play') : ''}${mine(peer.id) ? b('remove', peer.id, 'Remove friend') : [...(data?.outgoing || []), ...(data?.incoming || [])].some((p) => p.id === peer.id) ? '' : b('add', peer.id, 'Add friend')}${b('block', peer.id, 'Block')}</div>`);
     return `<div class="page p-friends">${left}${chat}</div>`;
   }
   const find = async () => {
@@ -122,6 +122,7 @@ function friendsPage({ state, tab, esc, set, card, box, closeBox, say, draw }) {
     if (fr === 'clear') { found = null; query = ''; return draw(true); }
     if (fr === 'more') return players(true);
     if (fr === 'send') return send();
+    if (fr === 'play') { text = 'Want to play NHL 24 Online Versus on Ice House?'; nonce = ''; return send(); }
     if (fr === 'add') return act('request', { peer: id }, `${name} gets your friend request`);
     if (fr === 'cancel') return act('cancel_request', { peer: id }, 'The request is taken back');
     if (fr === 'yes' || fr === 'no') return act('respond', { peer: id, accept: fr === 'yes' }, fr === 'yes' ? `${name} is your friend now` : 'The request is declined');

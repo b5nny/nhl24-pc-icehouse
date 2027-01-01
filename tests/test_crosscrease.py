@@ -3,6 +3,8 @@ import hashlib
 import hmac
 import json
 import os
+import threading
+import time
 
 import pytest
 
@@ -84,7 +86,7 @@ def test_the_friends_page_opens_with_the_server(launcher, identity, monkeypatch)
     monkeypatch.setattr(api.crosscrease, "identity_file", lambda: identity)
     monkeypatch.setattr(api.crosscrease, "ask", lambda *a: asked.append(a) or (200, {"friends": []}))
     launcher.online_look()
-    assert launcher.state()["friends"] == {"on": False, "id": True}
+    assert launcher.state()["friends"] == {"on": False, "id": True, "shown": False}
     assert "not open" in launcher.friends("state")["error"] and asked == []
     news = {**news, "crosscrease": True}
     launcher.online_look()
@@ -128,3 +130,39 @@ def test_their_live_matches():
     def down():
         raise OSError
     assert crosscrease.matches(down) is None
+
+
+def test_seen_online_says_nothing_but_that(identity, tmp_path):
+    said = []
+
+    def service(url, body, most=0):
+        said.append((url, json.loads(body["payload"])))
+        return 200, {"online": []}
+    assert crosscrease.show(identity, True, service) == crosscrease.show(identity, False, service) == 200
+    for (url, data), on in zip(said, (True, False)):
+        data.pop("rid")
+        assert url == crosscrease.ID_SERVICE and data == {"op": "players", "launcher": on, "offset": 1_000_000}
+    assert crosscrease.show(tmp_path / "none", True, service) == 401 and len(said) == 2
+
+
+def test_seen_online_only_when_the_player_wants_it(launcher, monkeypatch):
+    said, step = [], threading.Semaphore(0)
+    monkeypatch.setattr(api.crosscrease, "show", lambda path, on: said.append(on) or step.release() or 200)
+    monkeypatch.setattr(api.crosscrease, "SHOWN_S", 0.05)
+    launcher._shows = threading.Thread(target=launcher._show_online, daemon=True)
+    launcher._shows.start()
+    time.sleep(0.2)
+    assert said == [] and launcher.state()["friends"]["shown"] is False
+    assert launcher.set_pref("cc_online", True) == {} and all(step.acquire(timeout=5) for _ in range(3))
+    assert launcher.set_pref("cc_online", False) == {}
+    until = time.monotonic() + 5
+    while said[-1] and time.monotonic() < until:
+        time.sleep(0.01)
+    count = len(said)
+    time.sleep(0.2)
+    assert said[-1] is False and said.count(False) == 1 and len(said) == count          # said once, then silence
+    launcher.set_pref("cc_online", True)
+    while said[-1] is False and time.monotonic() < until:
+        time.sleep(0.01)
+    launcher._finish()
+    assert said[-1] is False and not launcher._shows.is_alive()
