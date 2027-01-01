@@ -363,6 +363,10 @@ def test_the_game_shows_the_saved_name_offline_too(ready, root, main):
         assert ready.play(False, False, True) == {}
         wait(lambda: not ready.state()["running"])
         return config.read_json(path)
+    os.path.exists(path) and os.remove(path)
+    new = play("Har-bor")                                                               # the engine's first start: as it makes the file itself
+    assert [(u["user_id"], u["player_index"], u["user_color"], u["user_name"]) for u in new["Users"]["user"]] == [
+        (1000, 1, 1, "Har-bor"), (1001, 2, 2, "shadPS4-2"), (1002, 3, 3, "shadPS4-3"), (1003, 4, 4, "shadPS4-4")]
     save = os.path.join(main, "home", "1000", "savedata", "x")
     os.makedirs(save)
     config.write_json(path, {"Users": {"commit_hash": "x", "user": [{"user_id": 1000, "user_color": 3, "user_name": "shadPS4"}, other]}, "more": 1})
