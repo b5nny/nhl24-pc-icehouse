@@ -108,7 +108,7 @@ class Api:
         self._live_missed, self._live_at = 0, 0.0          # tries in a row without an answer, and when the last one was
         self._theirs, self._theirs_at = None, None      # and on CrossCrease's servers; when they were asked
         self._news = None                # what the server says about online play (online.news)
-        self._seen = threading.Event()  # set: look now whether the player wants to be seen online on CrossCreaseNet
+        self._show_now = threading.Event()  # set: look now whether the player wants to be seen online on CrossCreaseNet
         self._shows = None               # the thread that tells CrossCrease
         self._friends = False            # whether the server said that CrossCreaseNet is open
         self._chel_out = []              # the switches for Ones Now and World of CHEL that the last start left out
@@ -137,7 +137,7 @@ class Api:
     def _finish(self):
         self._closed.set()
         self._get_stop.set()
-        self._seen.set()
+        self._show_now.set()
         self._stop_job()
         self._tools.stop(roster.ANSWER_S)          # a write that has begun is finished first
         if self._shows:
@@ -778,12 +778,12 @@ class Api:
         Ice House server, so neither its restarts nor an offline game change it. Only when the player switched it on."""
         seen, missed = False, 0
         while not self._closed.is_set():
-            self._seen.clear()
+            self._show_now.clear()
             want = bool(config.load(self._root)["cc_online"])
             if want or seen:
                 code = crosscrease.show(crosscrease.identity_file(), want)
                 seen, missed = want, 0 if code == 200 else missed + 1
-            self._seen.wait(min(300, crosscrease.SHOWN_S * 2 ** min(missed, 5)))       # a service that is down is asked less and less
+            self._show_now.wait(min(300, crosscrease.SHOWN_S * 2 ** min(missed, 5)))       # a service that is down is asked less and less
         if seen:
             crosscrease.show(crosscrease.identity_file(), False)
 
@@ -1300,7 +1300,7 @@ class Api:
             raise ValueError("This is only for tests with a server on this PC.")
         config.update(self._root, **{name: value})
         if name == "cc_online":
-            self._seen.set()
+            self._show_now.set()
 
     @_answer
     def set_priority(self, value):
