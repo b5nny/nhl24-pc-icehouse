@@ -343,6 +343,18 @@ def test_play_starts_offline_without_asking(ready, root, main, monkeypatch, what
     assert ran(main)[3].endswith(os.path.join("patches", "nhl24.xml"))
 
 
+def test_play_offline_leaves_the_server_alone(ready, root, main, monkeypatch):
+    config.write_json(os.path.join(main, "icehouse_online.json"), {"enabled": True, "username": "", "server": "192.0.2.9"})
+    asked = []
+    for name in ("reach", "news", "tell", "matches"):
+        monkeypatch.setattr(online, name, lambda *a, name=name, **k: asked.append(name))
+    monkeypatch.setattr(ready._pings, "look", lambda *a: asked.append("pings"))
+    assert ready.play(False, False, True) == {} and ready._signed == {"on": False, "why": None}
+    wait(lambda: ready.state()["last_run"] and not ready.state()["running"])
+    assert asked == [] and config.read_json(os.path.join(main, "icehouse_online.json"))["enabled"] is False
+    assert ran(main)[3].endswith(os.path.join("patches", "nhl24.xml")) and not config.load(root)["online_off"]           # only this time
+
+
 def test_play_follows_the_switch_of_the_server(ready, root, main, monkeypatch):
     said = {"open": False, "text": "Next test tonight at 8"}
     monkeypatch.setattr(online, "news", lambda root: said)

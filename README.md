@@ -54,7 +54,7 @@ More in [QUICKSTART](QUICKSTART.md).
 - ⌨️ Every key, and the dead zone of both sticks
 
 **Multiplayer (early test, made by B5nny)**
-- 🌐 Save a player name once. After that **Play NHL 24** signs in by itself, with your own engine, saves and settings
+- 🌐 Save a player name once. After that **Play online** signs in by itself, with your own engine, saves and settings. **Play offline**, next to it, starts the game without the online server. New, not tried with the real game yet
 - 📴 The game starts offline when the server is off, or when your game has roster edits (unless the server gives every player the same roster) or a mod package the server doesn't allow, and ICEHOUSE says why. A switch always starts it offline
 - 🧱 Online play needs nhl24pc, the engine that comes with ICEHOUSE. With another engine the game starts offline
 - 🧩 Online with a mod, such as the Center Ice mod, when the server allows it. You only meet players with the same mod, version and gameplay setting. New, only tried a little

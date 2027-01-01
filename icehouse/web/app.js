@@ -248,10 +248,10 @@ const P = {
     const edited = o.edited && o.news?.own_rosters ? '<p class="pp">You have roster edits. Online, the game takes the server\'s roster, and your own is back when the game starts again.</p>' : o.edited ? `<p class="pp err">Your game has roster edits. Every player online needs the same roster: the game starts offline until you put back the game's roster on the Roster tab.</p>` : '';
     const how = '<p class="pp"><b>In the game:</b> open Online, then Versus or Shootout, and pick the same options as the other player. The first time, EA\'s user agreement appears once.</p>';
     const state = o.now ? (o.now.on ? 'NHL 24 is running and connects by itself' : `NHL 24 is running offline${o.now.why ? `: ${esc(o.now.why)}` : ''}`) : S.running ? 'NHL 24 is running' : null;
-    const foot = o.one ? `<div class="foot"><span class="hint">${state ?? (!o.name ? (A.only() ? 'Sign in with CrossCrease, then press Play NHL 24' : 'Save your player name, then press Play NHL 24') : o.off ? 'Online play is turned off' : o.mod ? (o.news?.mods?.length ? `The game starts offline: ${esc(o.mod)}. See the Mods tab` : 'Your game has a mod package in it: it starts offline until you remove it on the Mods tab') : o.edited && !o.news?.own_rosters ? 'The game starts offline because of your roster edits' : o.up === false ? 'The server is not answering: the game would start offline' : onlineClosed() ? 'Online play is closed for now: the game would start offline' : S.mod?.in ? `Press Play NHL 24, the game signs in by itself. You meet players who also have ${esc(S.mod.in.name)} ${esc(S.mod.in.version)}${S.mod.gameplay ? (S.gameplay ? ' with its gameplay changes' : ' without its gameplay changes') : ''}` : 'Press Play NHL 24, the game signs in by itself')}</span></div>`
+    const foot = o.one ? `<div class="foot"><span class="hint">${state ?? (!o.name ? (A.only() ? 'Sign in with CrossCrease, then press Play online' : 'Save your player name, then press Play online') : o.off ? 'Online play is turned off' : o.mod ? (o.news?.mods?.length ? `The game starts offline: ${esc(o.mod)}. See the Mods tab` : 'Your game has a mod package in it: it starts offline until you remove it on the Mods tab') : o.edited && !o.news?.own_rosters ? 'The game starts offline because of your roster edits' : o.up === false ? 'The server is not answering: the game would start offline' : onlineClosed() ? 'Online play is closed for now: the game would start offline' : S.mod?.in ? `Press Play online, the game signs in by itself. You meet players who also have ${esc(S.mod.in.name)} ${esc(S.mod.in.version)}${S.mod.gameplay ? (S.gameplay ? ' with its gameplay changes' : ' without its gameplay changes') : ''}` : 'Press Play online, the game signs in by itself')}</span></div>`
       : `<div class="foot"><span class="hint">${state ?? (!o.server ? 'The server is not open yet. An update of ICEHOUSE switches online play on' : S.engine.id !== S.main_id ? 'The game starts offline with this engine. Choose nhl24pc on the Play tab to play online' : 'The game starts offline: online play needs the newest nhl24pc. See the About tab')}</span></div>`;
     const more = chel();
-    return `<div class="page p-multi${more ? ' two' : ''}"><div class="col">${card('Online play', S.running ? 'Close NHL 24 to change these' : '', news() + name + server + (o.one ? set('Always start offline', 'For when you do not want to sign in', tg('data-pref="online_off"', o.off, 'Always start offline', dis)) : '') + (o.news?.live ? set('Hide my name in live matches', 'Others then see your team or "A player". It counts from the next time you press Play', tg('data-pref="hide_name"', o.hide_name, 'Hide my name in live matches', dis)) : '') + edited + how + foot)}${served()}${live()}${more ? `</div><div class="col">${more}` : ''}${card('Something went wrong?', '', set('Make a report', 'Close the game first. A zip with the logs and settings. Your player name is in its file name; your Windows name, folders and sign-in are left out. Send it to the person who runs the server.', act('make_report', 'Make a report', 'btn s', S.running)))}</div></div>`;
+    return `<div class="page p-multi${more ? ' two' : ''}"><div class="col">${card('Online play', S.running ? 'Close NHL 24 to change these' : '', news() + name + server + (o.one ? set('Always start offline', 'For when you never want to sign in. For one time, press Play offline at the top', tg('data-pref="online_off"', o.off, 'Always start offline', dis)) : '') + (o.news?.live ? set('Hide my name in live matches', 'Others then see your team or "A player". It counts from the next time you press Play', tg('data-pref="hide_name"', o.hide_name, 'Hide my name in live matches', dis)) : '') + edited + how + foot)}${served()}${live()}${more ? `</div><div class="col">${more}` : ''}${card('Something went wrong?', '', set('Make a report', 'Close the game first. A zip with the logs and settings. Your player name is in its file name; your Windows name, folders and sign-in are left out. Send it to the person who runs the server.', act('make_report', 'Make a report', 'btn s', S.running)))}</div></div>`;
   },
   friends: () => F.page(),
   mods() {
@@ -314,14 +314,17 @@ function same(a, b) {
   }
   while (x) { const after = x.nextSibling; x.remove(); x = after; }
 }
+// Two buttons when the game can sign in with this engine and a name is saved; otherwise there is only one way to start.
+const both = () => S.online.one && S.online.name && !S.online.off;
 function top() {
   const j = S.job, run = S.running, b = $('#play'), p = j ? share(j) : null, off = !ready() || !S.engine.installed || held();
   b.disabled = !!off; b.className = 'play' + (run ? ' running' : '');
-  patch(b, run ? `Playing${S.mine ? ' ' + clock(S.elapsed) : ''}` : j ? `${S.main_installed && j.kind === 'engine' || j.kind.startsWith('mod') ? 'Working' : 'Installing'}${p === null ? '' : ` ${p}%`}` : `${off ? '' : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3l15 9-15 9z"/></svg>'}Play NHL 24`);
+  const two = $('#offline'); two.hidden = run || !!j || !both(); two.disabled = !!off;
+  patch(b, run ? `Playing${S.mine ? ' ' + clock(S.elapsed) : ''}` : j ? `${S.main_installed && j.kind === 'engine' || j.kind.startsWith('mod') ? 'Working' : 'Installing'}${p === null ? '' : ` ${p}%`}` : `${off ? '' : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3l15 9-15 9z"/></svg>'}${both() ? 'Play online' : S.online.one && S.online.off ? 'Play offline' : 'Play NHL 24'}`);
   patch($('#ver'), `ICEHOUSE ${esc(S.version)}`);
   patch($('#status'), note ? `<span class="${note.bad ? 'err' : 'ok'}">${esc(note.text)}</span>` : TOOLS.includes(tab) && open() && toolStatus?.text ? `<span class="${{ bad: 'err', error: 'err', caution: 'warn', warning: 'warn', good: 'ok' }[toolStatus.tone] || ''}">${esc(toolStatus.text)}</span>`
     : S.tools.busy ? 'ICEHOUSE is changing the rosters in your game'
-    : run ? `<b class="ok">NHL 24 is running${S.online.now?.on ? ' and connects by itself' : ''}.</b> ${S.online.now?.why ? `It started offline: ${esc(S.online.now.why)}.` : 'Close it to change saves, settings or the engine.'}`
+    : run ? `<b class="ok">NHL 24 is running${S.online.now?.on ? ' and connects by itself' : S.online.one ? ' offline' : ''}.</b> ${S.online.now?.why ? `It started offline: ${esc(S.online.now.why)}.` : 'Close it to change saves, settings or the engine.'}`
     : j ? `${esc(j.text)}${j.total ? `: ${size(j.done)} of ${size(j.total)}` : ''}` : S.problem ? `<span class="err">${esc(S.problem)}</span>` : S.waiting ? 'Waiting for the 1.60 update in your PKG folder'
     : !ready() ? 'Choose the folder with your PKGs to start' : !S.engine.installed ? '<span class="warn">The engine is not installed</span>' : `<b class="ok">✓ Ready to play</b>${!S.online.one || S.online.off ? '' : S.online.name ? (onlineClosed() ? ' Starts offline: online play is closed for now' : S.online.up === false || S.online.edited || S.online.mod ? ' Starts offline: see the Multiplayer tab' : ` Signs in as ${esc(S.online.name)}`) : ' Save a player name on the Multiplayer tab to play online'}`);
 }
@@ -420,8 +423,9 @@ function offerBox() {                                       // a new mod package
   offered = a.id;
   box(esc(a.title), `<p>${esc(a.text)}</p>`, `<button class="btn main" data-offer="yes">${a.online ? 'Download and install' : S.mod.in ? 'Update now' : 'Install now'}</button><button class="btn" data-offer="later">Not now</button><button class="btn" data-offer="skip">Skip this version</button>`, false);
 }
+let offline = false;                                        // the button that was pressed, for the answer in the box
 async function start(yes) {
-  const r = await call('play', !!yes);
+  const r = await call('play', !!yes, false, offline);
   if (r.ask) box('Before you play', `<p>${esc(r.ask)}</p>`, '<button class="btn main" data-playyes>Play anyway</button>');
 }
 
@@ -430,7 +434,7 @@ addEventListener('click', async (e) => {
   const t = e.target.closest('button'); if (!t || t.disabled || !S) return;
   const d = t.dataset;
   if (d.link) return call('open_link', d.link);
-  if (t.id === 'play') { t.disabled = true; return start(); }
+  if (t.id === 'play' || t.id === 'offline') { t.disabled = true; offline = t.id === 'offline'; return start(); }
   if ('onlinename' in d) return saveName();
   if ('close' in d) return closeBox();
   if ('playyes' in d) { closeBox(); return start(true); }

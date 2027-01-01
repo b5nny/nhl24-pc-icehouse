@@ -1012,7 +1012,8 @@ class Api:
 
     # ---- playing
     @_answer
-    def play(self, yes=False, online_play=False):
+    def play(self, yes=False, online_play=False, offline=False):
+        """offline: the player pressed Play offline. The server is not asked or told anything, and the game gets none of the online files."""
         with self._lock:
             self._free()
             self._game.settle()                    # the run before is written down first: its log and settings are its own
@@ -1067,7 +1068,7 @@ class Api:
                 patch = self._online_patches(engines.patch_file(engine), mod)
             if not online_play:
                 self._who = None
-                on, why = self._signs_in(engine)
+                on, why = (False, None) if offline else self._signs_in(engine)
                 patch = self._online_patches(online.session(self._root, engine, self._who), self._mod_online()) if on else online.offline(self._root, engine) or self._mod_patches(engine, prefs)
             patch, self._chel_out = chel.add(self._root, prefs, patch or engines.patch_file(engine))
             self._played, self._signed = engine["name"], {"on": on, "why": why}
