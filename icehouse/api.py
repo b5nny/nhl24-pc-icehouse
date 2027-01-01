@@ -259,7 +259,7 @@ class Api:
                                            "mod": self._mod_refused(mods.inside(self._mod_root())) if have and have["ready"] else None,
                                            "one": online.one_play(self._root, engine), "now": self._signed if mine else None},
             "friends": {"on": self._friends_open(), "id": crosscrease.there(crosscrease.identity_file())},
-            "chel": {"on": {name: bool(prefs[name]) for name in chel.there(self._root)}, "fits": bool(engines.patch_file(engine)), "out": self._chel_out},
+            "chel": {"on": {name: bool(prefs[name]) for name in chel.there(self._root, online.local(self._root))}, "fits": bool(engines.patch_file(engine)), "out": self._chel_out},
             "mod": self._mod_state(have, engine, prefs), "pro_size": self._pro_size(),
             "tools": self._tools_state(have), "pc": {**self._pc, "free": pc.free_gb(game)}}
 
@@ -1113,7 +1113,7 @@ class Api:
                 self._who = None
                 on, why = (False, None) if offline else self._signs_in(engine)
                 patch = self._online_patches(online.session(self._root, engine, self._who), self._mod_online()) if on else online.offline(self._root, engine) or self._mod_patches(engine, prefs)
-            patch, self._chel_out = chel.add(self._root, prefs, patch or engines.patch_file(engine))
+            patch, self._chel_out = chel.add(self._root, prefs, patch or engines.patch_file(engine), online.local(self._root))
             try:
                 online.profile(self._root, engine)
             except OSError:                        # only a name: never a reason not to play
@@ -1243,6 +1243,8 @@ class Api:
     def set_pref(self, name, value):
         if name not in config.DEFAULTS or not isinstance(value, bool):
             raise ValueError("Unknown setting.")
+        if value and name in chel.LOCAL and name not in chel.there(self._root, online.local(self._root)):
+            raise ValueError("This is only for tests with a server on this PC.")
         config.update(self._root, **{name: value})
 
     @_answer

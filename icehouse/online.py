@@ -3,6 +3,7 @@ With an older or another engine there is Play online: our engine a second time, 
 The launcher writes the three small files it needs; no password or key is ever written, and the only token is the player's own, for one session."""
 import functools
 import http.client
+import ipaddress
 import json
 import os
 import re
@@ -115,6 +116,14 @@ def _server(root):
     except (OSError, ValueError):
         data = {}
     return {**SERVER, **(data if isinstance(data, dict) else {})}
+
+
+def local(root):
+    """Whether the server is on this PC, so that nobody else plays on it. A name that has to be looked up is not."""
+    try:
+        return ipaddress.ip_address(str(_server(root)["server"])).is_loopback
+    except ValueError:
+        return False
 
 
 def private(root):

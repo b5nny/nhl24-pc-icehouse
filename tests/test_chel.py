@@ -4,11 +4,12 @@ import xml.etree.ElementTree as ET
 import pytest
 
 from conftest import wait
-from icehouse import chel, config
+from icehouse import chel, config, online
 from test_online import _nothing_else_runs, kit, main, modded, ran  # noqa: F401  (fixtures)
 
-ONES, SKIP = map(set, chel.SWITCHES.values())
-AT = dict(zip(sorted(ONES) + sorted(SKIP), (0x100, 0x200, 0x300)))
+ONES, SKIP, HUT = map(set, chel.SWITCHES.values())
+AT = dict(zip(sorted(ONES) + sorted(SKIP) + sorted(HUT), (0x100, 0x200, 0x300, 0x400)))
+EVERYWHERE = [n for n in chel.SWITCHES if n not in chel.LOCAL]
 
 
 @pytest.fixture
@@ -38,10 +39,10 @@ def test_there_are_no_switches_without_the_file(ready, root):
 
 
 def test_all_are_off_at_first_and_can_be_undone(ready, root, main, switches):
-    assert ready.state()["chel"] == {"on": dict.fromkeys(chel.SWITCHES, False), "fits": True, "out": []}
+    assert ready.state()["chel"] == {"on": dict.fromkeys(EVERYWHERE, False), "fits": True, "out": []}
     before = played(ready, main)
     text = open(before).read()
-    for name, titles in chel.SWITCHES.items():                                   # each one alone
+    for name, titles in [(n, chel.SWITCHES[n]) for n in EVERYWHERE]:              # each one alone
         assert ready.set_pref(name, True) == {} and ready.state()["chel"]["on"][name]
         path = played(ready, main)
         assert os.path.basename(path) == chel.OUT and on(path) & set(AT) == set(titles)
@@ -51,10 +52,11 @@ def test_all_are_off_at_first_and_can_be_undone(ready, root, main, switches):
 
 def test_the_server_hears_the_same_with_the_switches_on(ready, root, main, modded, switches):
     assert played(ready, main).endswith("nhl24-with-mod.xml")
-    for name in chel.SWITCHES:
+    for name in EVERYWHERE:
         ready.set_pref(name, True)
+    config.update(root, hut_cpu=True)                                            # left from a test with a server on this PC
     path = played(ready, main)
-    assert on(path) >= {"Shots", *AT} and ready._signed == {"on": True, "why": None}
+    assert on(path) >= {"Shots", *ONES, *SKIP} and not HUT & on(path) and ready._signed == {"on": True, "why": None}
     assert len(modded) == 2 and modded[0] == modded[1] and modded[0]["gameplay"]
 
 
@@ -74,3 +76,13 @@ def test_a_patch_file_that_cant_be_read_is_used_as_it_is(root, switches, tmp_pat
     own.write_text("no xml")
     assert chel.add(root, {"ones_now": True}, str(own)) == (str(own), ["ones_now"])
     assert chel.add(root, {"ones_now": True}, None) == (None, ["ones_now"])          # an engine without patches
+
+
+@pytest.mark.parametrize("server, here", [("127.0.0.1", True), ("::1", True), ("192.168.0.9", False), ("203.0.113.5", False), ("localhost.example", False), ("", False)])
+def test_the_hut_switch_is_only_for_a_server_on_this_pc(ready, root, switches, tmp_path, monkeypatch, server, here):
+    monkeypatch.setattr(online, "_server", lambda root: {**online.SERVER, "server": server})
+    assert online.local(root) is here and ("hut_cpu" in ready.state()["chel"]["on"]) is here
+    assert ("error" in ready.set_pref("hut_cpu", True)) is not here and ready.set_pref("hut_cpu", False) == {}
+    own = tmp_path / "own.xml"
+    own.write_text("<Patch></Patch>")
+    assert (HUT <= on(chel.add(root, {"hut_cpu": True}, str(own), online.local(root))[0])) is here

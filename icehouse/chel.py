@@ -9,22 +9,25 @@ from . import config
 FILE, OUT = "chel-patches.xml", "nhl24-with-chel.xml"
 SWITCHES = {                        # the name in the settings -> the ones in the file, all or none
     "ones_now": ("Ice House: Unlock Ones Now arenas", "Ice House: Unlock Ones Now players"),
-    "chel_tutorials": ("Ice House: Skip World of CHEL tutorials",)}
+    "chel_tutorials": ("Ice House: Skip World of CHEL tutorials",),
+    "hut_cpu": ("Ice House: HUT Rivals and Champions against the computer",)}
+LOCAL = {"hut_cpu"}                 # for tests with a server on this PC: real two-player Rivals needs the game as it is
 
 
-def _blocks(root):
-    """The patches in the file, a list for each name in the settings."""
+def _blocks(root, local):
+    """The patches in the file, a list for each name in the settings. `local`: the launcher's server is on this PC."""
     for path in (os.path.join(root, "mods", FILE), os.path.join(getattr(sys, "_MEIPASS", None) or root, FILE)):
         try:
             found = {block.get("Name"): block for block in ET.parse(path).getroot().iter("Metadata")}
         except (OSError, SyntaxError):
             continue
-        return {name: [found[t] for t in titles] for name, titles in SWITCHES.items() if all(t in found for t in titles)}
+        return {name: [found[t] for t in titles] for name, titles in SWITCHES.items()
+                if (local or name not in LOCAL) and all(t in found for t in titles)}
     return {}
 
 
-def there(root):
-    return list(_blocks(root))
+def there(root, local=False):
+    return list(_blocks(root, local))
 
 
 def _writes(block):
@@ -40,10 +43,10 @@ def _clash(one, others):
     return any((v is None or w is None or v == w) and a < d and c < b for v, a, b in one for w, c, d in others)
 
 
-def add(root, prefs, patch):
+def add(root, prefs, patch, local=False):
     """The patch file for this start with the player's switches in it, and the switches that are left out. `patch` itself is not changed.
     A switch that wants a place that is already taken, by a fix or by the mod, is left out."""
-    chosen = {name: blocks for name, blocks in _blocks(root).items() if prefs.get(name)}
+    chosen = {name: blocks for name, blocks in _blocks(root, local).items() if prefs.get(name)}
     if not chosen or not patch:
         return patch, list(chosen)
     try:

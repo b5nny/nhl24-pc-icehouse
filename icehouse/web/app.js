@@ -101,12 +101,13 @@ const news = () => {
 };
 
 const CHEL = [['ones_now', 'Unlock all arenas and players in Ones Now', 'You play Ones Now on this PC, so this needs no server'],
-  ['chel_tutorials', 'Skip the World of CHEL tutorials', 'A profile you make with this on can stay marked as done']];
+  ['chel_tutorials', 'Skip the World of CHEL tutorials', 'A profile you make with this on can stay marked as done'],
+  ['hut_cpu', 'HUT Rivals and Champions against the computer', 'For tests with a server on this PC only. Two-player Rivals does not work while it is on']];
 function chel() {
   const c = S.chel, list = CHEL.filter(([n]) => n in c.on);
   if (!list.length) return '';
   const out = list.filter(([n]) => c.out.includes(n)).map(([, b]) => b);
-  return card('Ones Now and World of CHEL', 'Not tested yet', list.map(([n, b, small]) => set(b, small, tg(`data-pref="${n}"`, c.on[n], b, held() || !c.fits))).join('')
+  return card(c.on.hut_cpu === undefined ? 'Ones Now and World of CHEL' : 'Ones Now, World of CHEL and HUT', 'Not tested yet', list.map(([n, b, small]) => set(b, small, tg(`data-pref="${n}"`, c.on[n], b, held() || !c.fits))).join('')
     + `<p class="pp${out.length ? ' err' : ''}">${!c.fits ? 'The engine you chose can\'t use these.' : out.length ? `Left out of the last start, because the engine or your mod changes the same place: ${out.join(', ')}.` : 'Works from the next time you start NHL 24. They should not affect Versus or Shootout, but nobody has tried that yet.'}</p>`);
 }
 const A = accountPart({ state: () => S, esc, set, call: (...a) => call(...a), say: (...a) => say(...a), draw: (x) => draw(x) });
