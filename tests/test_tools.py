@@ -129,3 +129,21 @@ def test_a_new_week_starts_on_monday():
     week = lambda d: {"week": {"date": d}}
     assert roster.week_due(None, day) and roster.week_due({"week": None}, day) and roster.week_due(week("2026-12-20"), day)
     assert not roster.week_due(week("2026-12-21"), day) and not roster.week_due(week("2026-12-24"), day)
+
+
+def test_the_online_ratings_go_into_the_game(tools, root, monkeypatch):
+    one = {"mod": None, "made": "2026-12-31", "list": "0" * 16, "changed": 2}
+    monkeypatch.setattr(tools, "_served_here", lambda: {"one": one})
+    monkeypatch.setattr(tools._lists, "players", lambda name: [{"id": 7, "name": "Made Up", "team": "TOR", "changes": [("c_speed", 85, 86), ("team", "MTL", "TOR")]},
+                                                               {"id": 9, "name": "Only Moved", "team": "BOS", "changes": [("team", "MTL", "BOS")]}])
+    assert tools.online_take() == {}
+    wait(lambda: config.load(root).get("online_taken"))
+    wait(lambda: not tools.state()["job"])
+    assert tools.tools_news(0)["slices"]["got"] == [{"made": "2026-12-31", "players": [{"id": 7, "name": "Made Up", "set": {"c_speed": 86}}]}]
+    assert tools._tools.alive()                                              # the player had them open
+    assert "Put back the game's roster" in tools.tool("ratings_build")["error"]
+    tools.tool("undo_saves")
+    wait(lambda: not tools._edited())
+    assert config.load(root).get("online_taken") is None and "error" not in tools.tool("ratings_build")
+    one["list"] = None
+    assert "no list" in tools.online_take()["error"]

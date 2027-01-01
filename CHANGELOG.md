@@ -14,6 +14,7 @@ What changed in each version, for players.
 - X-Factors off for every player, offline too: a switch on the Updates tab of the roster tools, off at first. Saved rosters and running Franchise and Be a Pro saves keep their own. One click brings X-Factors back.
 - Your own roster edits no longer keep you offline when the server gives every player the same roster. Your own is back when the game starts again.
 - Online roster, not tested yet with a real server: the Multiplayer tab shows which roster and match rules the server gives every player, and lists every rating that was changed.
+- Online roster: a button puts its ratings into your own game too, for offline play. Put back the game's roster takes them out again. Not tested yet.
 - Lower ping, not tested yet: when the server has relays in other places, the launcher measures how far you are from each, in the background, and tells the server when you press Play. The server then picks the best way for each match.
 - PS4 Pro mode can stay on when Play NHL 24 signs in to play online.
 - Two switches on the Multiplayer tab, not tested yet: unlock all arenas and players in Ones Now, and skip the World of CHEL tutorials. They are off until you turn them on, and only there in launchers that came with them.
