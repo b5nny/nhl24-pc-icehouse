@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import json
 import os
+import ssl
 import threading
 import time
 
@@ -169,3 +170,34 @@ def test_seen_online_only_after_the_player_was_told(launcher, monkeypatch):
         time.sleep(0.01)
     launcher._finish()
     assert said[-1] is False and not launcher._shows.is_alive()
+
+
+AUTHORITY = """-----BEGIN CERTIFICATE-----
+MIIBZjCCAQygAwIBAgIUWBXY/fHzJNY/GR6In4OUIDu6ejkwCgYIKoZIzj0EAwIw
+GTEXMBUGA1UEAwwOdGVzdCBhdXRob3JpdHkwHhcNMjcwMTAyMDExMzUwWhcNMjcw
+MTAzMDExMzUwWjAZMRcwFQYDVQQDDA50ZXN0IGF1dGhvcml0eTBZMBMGByqGSM49
+AgEGCCqGSM49AwEHA0IABGUQFZFFbbUa4yiClCN+0qk/fvA5pLN7J/SxrNv6rp8i
+UTF4rN2V/gv4u8GivD/Qp67RNWGDryud5sEV6hgJqBKjMjAwMB0GA1UdDgQWBBQK
+mT2/aakgqz/S1ZhO/U338fDoKzAPBgNVHRMBAf8EBTADAQH/MAoGCCqGSM49BAMC
+A0gAMEUCIG5KrH5B/JPljU1GMuWdAgQ3Mw0KS3Y4Vi7GV8m/qEZIAiEAn2lvnwK9
+BISNFz3sRHhF/XSOYZiPOVBYIEHk8OjMK3c=
+-----END CERTIFICATE-----
+"""                 # made for this test, valid for one day; its key is gone
+
+
+def test_the_servers_authority_may_be_old_but_has_to_be_the_right_one(monkeypatch):
+    """The authority that NHL 24 wants ended in 2020. Without this no player can sign in on a real server."""
+    seen = []
+
+    class Caught(crosscrease.urllib.request.HTTPSHandler):
+        def __init__(self, context=None):
+            seen.append(context)
+            super().__init__(context=context)
+
+        def https_open(self, req):
+            raise OSError("nothing leaves this PC")
+    monkeypatch.setattr(crosscrease.urllib.request, "HTTPSHandler", Caught)
+    assert crosscrease.post("https://192.0.2.1:10443/", {}, ca=AUTHORITY)[0] == 503 and crosscrease.post(crosscrease.ID_SERVICE, {})[0] == 503
+    ours, theirs = seen
+    assert ours.verify_flags & crosscrease.NO_CHECK_TIME and ours.verify_mode == ssl.CERT_REQUIRED and len(ours.get_ca_certs()) == 1
+    assert not theirs.verify_flags & crosscrease.NO_CHECK_TIME and theirs.verify_mode == ssl.CERT_REQUIRED and theirs.check_hostname       # CrossCrease: as Windows does it

@@ -116,8 +116,8 @@ const side = (name, team, ours) => `<b>${esc(name || (ours ? 'Hidden player' : t
 const RINK = '<svg class="rink" viewBox="0 0 100 42" aria-hidden="true"><rect x="1" y="1" width="98" height="40" rx="13"/><path d="M50 1v40" class="red"/><path d="M36 1v40M64 1v40" class="blue"/><path d="M9 4v34M91 4v34" class="red thin"/><circle cx="50" cy="21" r="6" class="blue thin"/></svg>';
 const COUNTS = [['online', 'Online now'], ['players', 'Players'], ['games', 'Games'], ['goals', 'Goals']];
 function onlineNow() {                      // the four numbers of our server; nothing at all when it has no live page
-  const o = S.online, c = o.counts; if (!o.news?.live || !o.up) return '';
-  return card('Currently online', 'On the Ice House server', c ? `<div class="counts">${COUNTS.map(([k, label]) => `<div><b>${c[k].toLocaleString()}</b><small>${label}</small></div>`).join('')}</div>` : '<p class="pp">Not available: the server does not give these numbers right now.</p>');
+  const o = S.online, c = o.counts; if (!o.news?.live || !o.up || !c) return '';      // an older server has no numbers: then there is nothing to show
+  return card('Currently online', 'On the Ice House server', `<div class="counts">${COUNTS.map(([k, label]) => `<div><b>${c[k].toLocaleString()}</b><small>${label}</small></div>`).join('')}</div>`);
 }
 function live() {                           // the matches that are played on the server now; score and clock only when it knows them
   const all = S.online.live; if (!all) return '';

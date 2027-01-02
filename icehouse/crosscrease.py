@@ -17,6 +17,7 @@ ID_SERVICE = "https://net.crosscrease.com/v1"
 GAME = "nhl24-icehouse"             # our game id there; "nhl24" is kept for a server of CrossCrease's own
 PUBLIC = "https://crosscrease.com/dashboard/api/public/matches?page=0"      # the list on their website; no sign-in, nothing about this PC
 FRIENDS = ("state", "search", "players", "request", "cancel_request", "respond", "remove", "block", "unblock", "send", "challenge_respond")
+NO_CHECK_TIME = 0x200000            # X509_V_FLAG_NO_CHECK_TIME of OpenSSL; Python's ssl has no name for it
 NO_ID = "Sign in to CrossCreaseNet on this PC first."
 
 
@@ -37,6 +38,7 @@ def post(url, body, token=None, ca=None, most=65536):
     if ca:                              # it signs nothing but Ice House servers, and those have no name of their own: they are an address
         context.check_hostname = False
         context.verify_flags &= ~getattr(ssl, "VERIFY_X509_STRICT", 0)
+        context.verify_flags |= NO_CHECK_TIME       # the game wants this authority as EA made it, and its dates ended in 2020. The signature still counts
     opener = urllib.request.build_opener(
         urllib.request.ProxyHandler({}), _NoRedirect(),
         urllib.request.HTTPSHandler(context=context))
