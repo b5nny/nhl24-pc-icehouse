@@ -121,6 +121,7 @@ class Api:
         self._getting = None             # {"text", "done", "total"} while it is downloaded: the game can be played meanwhile
         self._getting_problem = None
         self._get_stop = threading.Event()
+        self._fix = ("tab", None)        # what the button in the mod warning does, and with which package
         self._offered = None             # the package that the page asked about
         self._tried = None               # the PKGs that the last install of this session saw
 
@@ -560,13 +561,16 @@ class Api:
             config.update(self._root, engines=left, engine=None)
 
     # ---- online play
-    def _signs_in(self, engine):
-        """(whether the game signs in this time, why not). Play never waits for an answer from the player because of this."""
-        if not online.one_play(self._root, engine) or config.load(self._root)["online_off"]:
+    def _wants_online(self, engine):
+        """Play signs in with this engine and these settings, when the server lets it."""
+        return online.one_play(self._root, engine) and not config.load(self._root)["online_off"] and bool(online.status(self._root)["name"])
+
+    def _signs_in(self, engine, asked=False):
+        """(whether the game signs in this time, why not). asked: the server has just been asked."""
+        if not self._wants_online(engine):
             return False, None
-        if not online.status(self._root)["name"]:
-            return False, None
-        self._ask_server()
+        if not asked:
+            self._ask_server()
         if self._edits_stop():
             return False, "your game has roster edits"
         mod = self._mod_online()
@@ -609,6 +613,51 @@ class Api:
         if not allowed:
             return "your game has a mod package in it"
         return f"your game has {mod['name']} {mod['version']}, and online play uses {' or '.join(m['name'] + ' ' + m['version'] for m in allowed)}"
+
+    def _mod_warning(self, mod):
+        """What the player has to know about the mod before an online start: ready.unlike with what the two buttons do. None when all is well."""
+        root = self._mod_root()
+        now = ready.unlike(self._news, mod, config.load(self._root)["gameplay"], gameplay.brings(root))
+        if not now:
+            return None
+        wanted, text, label, self._fix = (self._news or {}).get("mods") or [], [now["text"]], "Open the Mods tab", ("tab", None)
+        if now["kind"] == "off":
+            label, self._fix = "Switch them on and play", ("gameplay", None)
+        elif self._getting:
+            text.append("A mod package is being downloaded now. It goes in when the game is closed.")
+        elif now["kind"] != "closed" and os.path.basename(self._game_dir()).lower() == "game":
+            if now["kind"] in ("broken", "changed"):
+                wanted = [mod]
+            wanted = sorted(wanted, key=lambda m: not mod or m["name"] != mod["name"])          # the player's own mod first
+            here = next((p for m in wanted for p in self._packages[2] if (p["name"], p["version"]) == (m["name"], m["version"]) and os.path.isfile(p["file"])), None)
+            far = self._online if self._online and any((self._online["name"], self._online["version"]) == (m["name"], m["version"]) for m in wanted) else None
+            if no := self._mod_no(here or far):
+                text.append(no)                            # a button that downloads it would be no help
+            elif one := here or far:
+                self._fix = ("put" if here else "get", one)
+                name = ready.short_name(one["name"])
+                label = f"{'Put' if here else 'Download'} {name} {one['version']}{' in' if here else ''}"
+                text.append("It is on this PC already." if here else f"It is a download of {one['size'] / 1024 ** 3:.1f} GB.")
+                if mods.rosters_in(root):
+                    text.append("Your ICEHOUSE roster changes come off when it goes in.")
+        return {"kind": now["kind"], "title": now["title"], "text": " ".join(text), "fix": label, "anyway": "Play anyway" if now["starts"] else "Play offline"}
+
+    @_answer
+    def mod_fix(self):
+        """The player pressed the first button of the mod warning. start: the game can start now; tab: the rest is on the Mods tab."""
+        (do, package), self._fix = self._fix, ("tab", None)
+        if do == "gameplay":
+            self._free()
+            config.update(self._root, gameplay=True)
+            return {"start": True}
+        if do in ("put", "get"):
+            self._mod_ready()
+        if do == "put":
+            self._put_in(package, self._mod_root())
+        elif do == "get":
+            config.update(self._root, mod_get=package["version"])
+            self._get_mod(package)
+        return {"tab": "mods", "goes_in": do != "tab"}
 
     def _tell(self, mod):
         """Tell the server which mod is in the game, also when there is none: then the last answer no longer counts. Returns why the game
@@ -831,15 +880,20 @@ class Api:
                        or now and now["whole"] and now["name"] == online["name"] and not feed.newer(online, now)):
             online = None                                  # it is here already
         return {"in": now and {k: now[k] for k in ("name", "version", "whole")}, "gameplay": bool(gameplay.of(root)), "ask": self._mod_question(now, new, online, prefs),
+                "no": self._mod_no(online or new),
                 "online": online and {**{k: online[k] for k in ("name", "version", "size", "need", "notes")}, "here": feed.waiting(self._mod_folder(), online)}, "new": new and
                 {**{k: new[k] for k in ("name", "version", "size", "files", "need", "notes", "zip")}, "file": os.path.basename(new["file"]),
                  "same": bool(now and now["whole"] and (now["name"], now["version"]) == (new["name"], new["version"]))}}
+
+    def _mod_no(self, package):
+        """Why this package is not for the player's edition of the game, or None."""
+        return package and mods.wrong_edition((install.installed(self._game_dir()) or {}).get("id"), package.get("requires"), f"{package['name']} {package['version']}".strip())
 
     def _mod_question(self, now, new, online, prefs):
         """What the pop-up asks: a package that is newer than the one in the game, or the first one. Once for each start, and never
         again for one that the player skips."""
         one = online or new
-        if not one or not prefs["ask_mods"] or now and (not now["whole"] or not feed.newer(one, now)) or not feed.number(one["version"]):
+        if not one or self._mod_no(one) or not prefs["ask_mods"] or now and (not now["whole"] or not feed.newer(one, now)) or not feed.number(one["version"]):
             return None
         name = f"{one['name']} {one['version']}"
         if name in self._not_now or name == prefs.get("mod_skip") or self._running() or self._job or self._getting or self._tools.busy():
@@ -966,6 +1020,8 @@ class Api:
         self._mod_ready()
         if not self._online:
             raise ValueError("There is no newer mod package online.")
+        if no := self._mod_no(self._online):
+            raise ValueError(no)
         config.update(self._root, mod_get=self._online["version"])
         self._get_mod(self._online)
 
@@ -1073,6 +1129,8 @@ class Api:
         new, root = self._offered, self._mod_root()
         if not new or not os.path.isfile(new["file"]):
             raise ValueError(f"There is no mod package ({mods.EXT}) on this PC. Choose the file.")
+        if no := self._mod_no(new):
+            raise ValueError(no)
         now, mine = mods.inside(root), mods.rosters_in(root)
         if not yes:
             return {"ask": " ".join(filter(None, (
@@ -1137,14 +1195,15 @@ class Api:
             if online_play and self._edits_stop():
                 ask.append("Your game has roster edits. Online play is only tested with the game's own roster, and both players need the same one. "
                            "Put back the game's roster on the Roster tab first.")
-            mod, refused = self._mod_online() if online_play else None, None
+            mod, refused, warning, asked = self._mod_online() if online_play else None, None, None, False
             if online_play:
                 refused = self._tell(mod)
-            if online_play and mod and not refused and (news := self._news):
-                want, have_code = ready.expected(news, mod), mod["gameplay"]
-                if want and want != have_code:
-                    ask.append(f"Your gameplay file ({ready.short(have_code) or 'none'}) is not the one the server expects ({ready.short(want)}): you would not be paired with other testers. "
-                               "Put the mod in again from the Mods tab.")
+                warning = None if yes or refused else self._mod_warning(mod)
+            elif not offline and not yes and self._wants_online(engine):
+                self._ask_server()
+                asked = True
+                if self._up and (self._news or {}).get("open") and not self._edits_stop():       # else it starts offline for another reason
+                    warning = self._mod_warning(self._mod_online())
             if mod and refused:
                 ask.append("Your game has a mod package in it, and the server does not take it now. Both players need the same game files. "
                            "You can remove it on the Mods tab.")
@@ -1152,6 +1211,8 @@ class Api:
                 ask.append(f"The server says: {refused}.")
             if online_play and self._pro_kept():
                 ask.append("PS4 Pro mode is on in your game. Online play is only tested without it. You can switch it off on the Graphics tab.")
+            if warning:
+                return {"ask": " ".join([*ask, warning["text"]]), "mod": warning}
             if ask and not yes:
                 return {"ask": " ".join(ask) + " Play anyway?"}
             self._stop_tools()                     # the game needs the memory
@@ -1168,7 +1229,7 @@ class Api:
                 patch = self._online_patches(engines.patch_file(engine), mod)
             if not online_play:
                 self._who = None
-                on, why = (False, None) if offline else self._signs_in(engine)
+                on, why = (False, None) if offline else self._signs_in(engine, asked)
                 patch = self._online_patches(online.session(self._root, engine, self._who), self._mod_online()) if on else online.offline(self._root, engine) or self._mod_patches(engine, prefs)
             patch, self._chel_out = chel.add(self._root, prefs, patch or engines.patch_file(engine), online.local(self._root))
             try:

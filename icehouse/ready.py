@@ -37,6 +37,49 @@ def expected(news, mod):
     return None
 
 
+def short_name(name):
+    """"Center Ice mod" -> "Center Ice", as players say it."""
+    return re.sub(r"\s+mod$", "", name or "", flags=re.I) or "the mod"
+
+
+def unlike(news, mod, switch=True, brings=True):
+    """How this game differs from what the server lets play with a mod: {"kind", "title", "text", "starts"}, or None when it doesn't.
+    The server lists its mods, not who plays with which, so the text only says what is sure. starts: the game can still sign in.
+    switch: the player has gameplay changes on. brings: the mod has gameplay values of its own."""
+    listed = [m for m in (news or {}).get("mods") or [] if m.get("name") and m.get("version")]
+
+    def said(kind, title, text, starts=True):
+        return {"kind": kind, "title": title, "text": text, "starts": starts}
+
+    searching = "The game won't tell you why: it just keeps searching."
+    if not mod:
+        if not listed:
+            return None
+        names = " or ".join(dict.fromkeys(short_name(m["name"]) for m in listed))
+        return said("none", f"You're playing without {names}", f"You'll only meet players without it. {searching}")
+    mine = short_name(mod["name"])
+    if not any((m["name"], m["version"]) == (mod["name"], mod["version"]) for m in listed):
+        if not listed:
+            return said("closed", "No mods online right now", f"You have {mine} {mod['version']}, and the server takes no mods at the moment. Your game starts offline.", False)
+        same = [m["version"] for m in listed if m["name"] == mod["name"]]
+        if not same:
+            return said("other", f"{mine} doesn't work online here",
+                        f"Online play uses {' or '.join(short_name(m['name']) + ' ' + m['version'] for m in listed)}. With {mine} your game starts offline.", False)
+        numbers = [[int(n) for n in re.findall(r"\d+", v)] for v in (mod["version"], *same)]
+        older = numbers[0] < max(numbers[1:])
+        return said("older" if older else "newer", f"Your {mine} is {'older' if older else 'newer'} than the server's",
+                    f"You have {mod['version']}, and online play uses {' or '.join(same)}. With yours your game starts offline.", False)
+    code, want = mod.get("gameplay") or "", expected(news, mod)
+    if not code and (brings or want):
+        if not switch:
+            return said("off", f"{mine}'s gameplay changes are off", f"You'll only meet players who also switched them off. {searching}")
+        return said("broken", f"{mine}'s gameplay file is missing or damaged", f"You won't meet players who have it. Put {mine} in again to get it back. {searching}")
+    if want and want != code:
+        return said("changed", "Your gameplay values are different",
+                    f"Your gameplay file is {short(code)}, and the server expects {short(want)}. You won't meet players who have that one. Put {mine} in again to get it. {searching}")
+    return None
+
+
 GFX = re.compile(r"\[GFX-(\d{3})\][^\r\n]*")
 FAULTS = {"101": "the graphics device was lost", "201": "the card ran out of graphics memory", "202": "the card can't use a picture format the game asked for",
           "301": "the texture cache was cleaning up heavily"}
@@ -115,7 +158,8 @@ def check(f):
             add("ok", "Game files", f"{mod['name']} {mod['version']}, gameplay file {short(code)}. The server does not say which file it expects, "
                                     "so read this code to the other player: the two must be the same.")
     else:
-        add("ok", "Game files", "No mod. The other player must not have one either.")
+        none = unlike(news, None)
+        add("warn" if none else "ok", "Game files", f"{none['title']}. {none['text']}" if none else "No mod. The other player must not have one either.")
     if f.get("edited") and not (news or {}).get("own_rosters"):
         add("bad", "Roster", "Your game has roster edits. Put back the game's roster on the Roster tab: both players need the same one.")
     elif f.get("edited"):

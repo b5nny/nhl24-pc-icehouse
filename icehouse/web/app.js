@@ -284,10 +284,11 @@ const P = {
     const badge = inGame ? '<b class="ok">✓ In your game</b>' : g && !waits ? `<b>${pct(g)}%</b>` : upd && !j ? '<b class="warn">Update available</b>' : '';
     const get = o ? 'data-modget' : 'data-act="mod_install"', del = now && !g && !j ? act('mod_remove', 'Remove mod', broken ? 'btn main' : 'btn', dis) : '';
     const buttons = j ? (j.fixed ? '' : act('cancel', 'Cancel')) : g ? (waits ? '' : act('mod_get_stop', 'Pause')) + act('mod_get_drop', 'Cancel') : broken ? del
-      : paused ? act('mod_get', 'Go on', 'btn main', dis) + act('mod_get_drop', 'Cancel') + del : (next ? `<button class="btn main" ${get}${dis ? ' disabled' : ''}>${upd ? 'Update' : o ? 'Download and install' : 'Put it in'}</button>` : now ? '' : act('mod_check', 'Check again', 'btn', dis)) + del;
+      : paused ? act('mod_get', 'Go on', 'btn main', dis) + act('mod_get_drop', 'Cancel') + del : (next && !m.no ? `<button class="btn main" ${get}${dis ? ' disabled' : ''}>${upd ? 'Update' : o ? 'Download and install' : 'Put it in'}</button>` : now ? '' : act('mod_check', 'Check again', 'btn', dis)) + del;
     const hint = j ? (j.fixed ? 'This can\'t be stopped halfway, so your game stays whole.' : '') : waits ? 'You don\'t have to do anything.' : g ? '' : upd ? 'The old version comes out first.' : next && !paused ? 'Optional. Your game works without it.' : !one ? 'No mod is online right now.' : '';
+    const no = m.no && !j && !g ? `<div class="notice bad" role="status">${esc(m.no)}</div>` : '';
     const ice = !one || /^center ice/i.test(one.name), what = ice ? [['Rosters and ratings', 'New rosters, ratings from real stats'], ['Faces and gear', 'Headshots, goalie gear, masks and tape'], ['Uniforms and scorebug', 'New uniforms and a new score display'], ['Gameplay', 'Tuned gameplay values']] : [['Files of your game', one.files ? `${one.files} files, checked one by one` : 'Checked one by one']];
-    return `<div class="page p-mods"><section class="card">${notice}<div class="mod-top"><div><h1>${esc(one?.name || 'Center Ice')}</h1><p>${ice ? 'The big NHL 24 mod by ICEHOUSE.' : 'A mod package.'}${one ? ` Version ${esc(one.version)}` : ''}</p></div>${badge}</div>
+    return `<div class="page p-mods"><section class="card">${no || notice}<div class="mod-top"><div><h1>${esc(one?.name || 'Center Ice')}</h1><p>${ice ? 'The big NHL 24 mod by ICEHOUSE.' : 'A mod package.'}${one ? ` Version ${esc(one.version)}` : ''}</p></div>${badge}</div>
       <div class="mod-in"><div><div class="lab">What it changes</div>${what.map(([b, t]) => `<div class="what"><b>${b}</b><small>${esc(t)}</small></div>`).join('')}</div><div>${steps}</div></div><div class="foot">${buttons}<span class="hint">${hint}</span></div></section>
       <div class="col">${card('Details', '', (o || g ? kv('Download', bytes ? size(bytes) : '') : '') + (next?.need ? kv('Free space needed', gb(next.need + (o ? o.size - o.here : 0))) : '') + kv('Works with', 'NHL 24, update 1.60') + (o || g ? kv('Comes from', 'New Jersey, USA') : '') + kv('Your original files', now ? 'Kept on this PC' : 'Kept when it goes in'))}
       ${card('Options', '', (m.gameplay ? pref('gameplay', 'Gameplay changes', "The mod's gameplay values. Off plays like the original game") : '') + pref('ask_mods', 'Tell me about new versions', 'Nothing downloads without your click') + set('Mod from a file', 'A .cimspkg you already have, or a zip of one', act('mod_choose', 'Choose file', 'btn s', dis)))}</div></div>`;
@@ -456,6 +457,7 @@ function offerBox() {                                       // a new mod package
 let offline = false;                                        // the button that was pressed, for the answer in the box
 async function start(yes) {
   const r = await call('play', !!yes, false, offline);
+  if (r.mod) return box(esc(r.mod.title), `<p>${esc(r.ask)}</p>`, `<button class="btn main" data-modfix>${esc(r.mod.fix)}</button><button class="btn" data-playyes>${esc(r.mod.anyway)}</button>`);
   if (r.ask) box('Before you play', `<p>${esc(r.ask)}</p>`, '<button class="btn main" data-playyes>Play anyway</button>');
 }
 
@@ -468,6 +470,12 @@ addEventListener('click', async (e) => {
   if ('onlinename' in d) return saveName();
   if ('close' in d) return closeBox();
   if ('playyes' in d) { closeBox(); return start(true); }
+  if ('modfix' in d) {                                      // the button in the warning about a mod that doesn't match
+    closeBox(); const r = await call('mod_fix');
+    if (r.start) return start();
+    if (r.tab) { tab = r.tab; draw(true); if (r.goes_in) say('Press Play online again when the mod is in your game'); }
+    return;
+  }
   if (d.offer) { closeBox(); return call('mod_answer', offered, d.offer); }
   if ('modget' in d) return getBox();
   if ('modgo' in d) { closeBox(); return call('mod_get'); }

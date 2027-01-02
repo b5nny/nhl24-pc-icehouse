@@ -51,7 +51,9 @@ def _package(data, address):
     if not good or len(pieces) != -(-size // piece) or not number(data["version"]) or not re.fullmatch(r"[\w-][\w.-]*", name):
         raise ValueError("wrong list")
     return {"name": str(data["name"]), "version": str(data["version"]), "size": size, "need": int(data.get("need") or 0),
-            "files": int(data.get("files") or 0), "notes": str(data.get("notes") or ""), "piece": piece, "pieces": pieces,
+            "files": int(data.get("files") or 0), "notes": str(data.get("notes") or ""),
+            "requires": str(data.get("requires") or "CUSA37933"),      # the lists so far don't say it: every package was made from the US edition
+            "piece": piece, "pieces": pieces,
             "url": address.rstrip("/") + "/" + urllib.parse.quote(name)}
 
 

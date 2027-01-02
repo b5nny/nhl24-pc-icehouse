@@ -17,9 +17,14 @@ def _places(block):
 
 def of(root):
     """The patch file of the mod in this game, or None."""
-    now, path = mods.inside(root), os.path.join(root, FILE)
-    there = now and now["whole"] and any(p.replace("/", "\\").lower() == FILE.replace("/", "\\") for p in now["files"])
-    return path if there and os.path.isfile(path) else None
+    path = os.path.join(root, FILE)
+    return path if brings(root) and os.path.isfile(path) else None
+
+
+def brings(root):
+    """The mod in this game comes with gameplay values, whether its file is still there or not."""
+    now = mods.inside(root)
+    return bool(now and now["whole"] and any(p.replace("/", "\\").lower() == FILE.replace("/", "\\") for p in now["files"]))
 
 
 def mark(mod):

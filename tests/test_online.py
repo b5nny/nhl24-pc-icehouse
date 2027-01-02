@@ -423,7 +423,7 @@ def test_play_signs_in_with_a_mod_that_the_server_allows(ready, root, main, modd
     patch = ran(main)[3]
     assert patch == os.path.join(main, "nhl24-with-mod.xml") and "Shots" in open(patch).read()
     assert open(os.path.join(main, "nhl24-online.xml")).read() == PATCH
-    assert ready.set_pref("gameplay", False) == {} and ready.play() == {}                            # without the gameplay values
+    assert ready.set_pref("gameplay", False) == {} and ready.play(True) == {}                            # without the gameplay values
     assert modded[1] == {**MOD, "gameplay": ""}
     wait(lambda: not ready.state()["running"])
     assert ran(main)[3] == os.path.join(main, "nhl24-online.xml")
@@ -434,21 +434,87 @@ def test_play_signs_in_with_a_mod_that_the_server_allows(ready, root, main, modd
 def test_a_mod_that_the_server_does_not_allow_stays_offline(ready, root, main, modded, monkeypatch, allowed, why):
     monkeypatch.setattr(online, "news", lambda root: {"open": True, "text": "", **({} if allowed is None else {"mods": allowed})})
     config.update(root, online_always=True)
-    assert ready.play() == {} and ready._signed["on"] is False and why in ready._signed["why"]
+    if allowed is not None:
+        said = ready.play()                                                                          # first it is asked about, and nothing starts
+        assert said["mod"]["anyway"] == "Play offline" and not ready.state()["running"] and modded == []
+    assert ready.play(True) == {} and ready._signed["on"] is False and why in ready._signed["why"]
     assert [m["version"] for m in modded] == ([] if allowed is None else ["2026.12.22"]) and why in ready.state()["online"]["mod"]
     assert not online._read(main, "icehouse_online.json").get("enabled")
 
 
 def test_without_a_mod_the_server_hears_that_too(ready, root, main, modded, monkeypatch):
     monkeypatch.setattr(api.mods, "inside", lambda root: None)
-    assert ready.play() == {} and ready._signed["on"] is True and modded == [None]
+    said = ready.play()
+    assert said["mod"]["title"] == "You're playing without Center Ice" and said["mod"]["anyway"] == "Play anyway" and modded == []
+    assert ready.play(True) == {} and ready._signed["on"] is True and modded == [None]
     wait(lambda: not ready.state()["running"])
     assert ran(main)[3] == os.path.join(main, "nhl24-online.xml")
     monkeypatch.setattr(online, "tell", lambda root, mod: "try again later")
-    assert ready.play() == {} and ready._signed == {"on": False, "why": "try again later"}
+    assert ready.play(True) == {} and ready._signed == {"on": False, "why": "try again later"}
     wait(lambda: not ready.state()["running"])
     monkeypatch.setattr(online, "news", lambda root: {"open": True, "text": ""})                     # an older server is not told
     assert ready.play() == {} and ready._signed["on"] is True
+
+
+def test_no_warning_when_it_does_not_matter(ready, root, main, modded, monkeypatch):
+    monkeypatch.setattr(api.mods, "inside", lambda root: None)
+    play = lambda **more: (ready.play(**more), wait(lambda: not ready.state()["running"]))[0]
+    assert play(offline=True) == {}                                                                  # Play offline
+    config.update(root, online_off=True)
+    assert play() == {}                                                                              # Always start offline
+    config.update(root, online_off=False)
+    monkeypatch.setattr(online, "news", lambda root: {"open": False, "text": "", "mods": [MOD]})
+    assert play() == {} and "closed" in ready._signed["why"]
+    monkeypatch.setattr(online, "news", lambda root: {"open": True, "text": "", "mods": []})
+    assert play() == {} and ready._signed["on"] is True                                              # a server without mods
+    monkeypatch.setattr(online, "reach", lambda root: False)
+    assert play() == {} and "does not answer" in ready._signed["why"]
+
+
+def test_the_server_is_asked_once_for_each_start(ready, root, main, modded, monkeypatch):
+    asked = []
+    monkeypatch.setattr(online, "reach", lambda root: asked.append(1) or True)
+    assert ready.play() == {} and len(asked) == 1
+
+
+def test_the_warning_switches_the_gameplay_changes_on(ready, root, main, modded, monkeypatch):
+    monkeypatch.setattr(api.gameplay, "brings", lambda root: True)
+    config.update(root, gameplay=False)
+    said = ready.play()
+    assert said["mod"]["kind"] == "off" and said["mod"]["fix"] == "Switch them on and play" and modded == []
+    assert ready.mod_fix() == {"start": True} and config.load(root)["gameplay"] is True
+    assert ready.play() == {} and modded[0]["gameplay"]
+
+
+def test_the_warning_finds_the_right_package(ready, root, main, modded, monkeypatch, tmp_path):
+    """Exactly the version that the server uses, not the newest one; on this PC before a download."""
+    file = tmp_path / "ice.cimspkg"
+    file.write_text("x")
+    here = {**MOD, "file": str(file), "zip": False, "size": 1}
+    far = {**MOD, "size": 1383410699}
+    did = []
+    monkeypatch.setattr(ready, "_put_in", lambda new, root: did.append(("put", new)))
+    monkeypatch.setattr(ready, "_get_mod", lambda package: did.append(("get", package)))
+    monkeypatch.setattr(ready, "_mod_ready", lambda: None)
+    monkeypatch.setattr(api.mods, "rosters_in", lambda root: False)
+    monkeypatch.setattr(ready, "_scan", lambda *a: None)
+    monkeypatch.setattr(api.mods, "inside", lambda root: {**MOD, "version": "2026.9.30", "whole": True, "files": []})
+    newest = {**here, "version": "2027.1.5"}
+    ready._packages, ready._online = (time.monotonic(), None, [newest, here]), far
+    said = ready.play()["mod"]
+    assert said["kind"] == "older" and said["fix"] == "Put Center Ice 2026.12.22 in" and "on this PC" in said["text"]
+    assert ready.mod_fix() == {"tab": "mods", "goes_in": True} and did == [("put", here)]
+    os.remove(file)
+    said = ready.play()["mod"]
+    assert said["fix"] == "Download Center Ice 2026.12.22" and "1.3 GB" in said["text"]
+    assert ready.mod_fix()["goes_in"] and did[1:] == [("get", far)] and config.load(root)["mod_get"] == MOD["version"]
+    monkeypatch.setattr(ready, "_mod_no", lambda package: package and "It is for the other edition.")      # the European game: no download offered
+    said = ready.play()["mod"]
+    assert said["fix"] == "Open the Mods tab" and said["text"].endswith("other edition.") and ready.mod_fix()["goes_in"] is False
+    monkeypatch.setattr(ready, "_mod_no", lambda package: None)
+    ready._online = {**far, "version": "2027.1.5"}                                                   # neither has it: nothing wrong goes in
+    assert ready.play()["mod"]["fix"] == "Open the Mods tab" and ready.mod_fix() == {"tab": "mods", "goes_in": False} and len(did) == 2
+    assert ready.mod_fix() == {"tab": "mods", "goes_in": False} and modded == []
 
 
 def test_play_online_with_a_mod(ready, root, fake_exe, modded, monkeypatch):

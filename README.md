@@ -54,7 +54,7 @@ More in [QUICKSTART](QUICKSTART.md).
 - ⌨️ Every key, and the dead zone of both sticks
 
 **Multiplayer (early test, made by B5nny)**
-- 🌐 Save a player name once. After that **Play online** signs in by itself, with your own engine, saves and settings. **Play offline**, next to it, starts the game without the online server. New, not tried with the real game yet
+- 🌐 Save a player name once. After that **Play online** signs in by itself, with your own engine, saves and settings. **Play offline**, next to it, starts the game without the online server. New, not tried with the real game yet. When your mod isn't the one the server uses, it says so before the game starts, with a button that fixes it
 - 📴 The game starts offline when the server is off, or when your game has roster edits (unless the server gives every player the same roster) or a mod package the server doesn't allow, and ICEHOUSE says why. A switch always starts it offline
 - 🧱 Online play needs nhl24pc, the engine that comes with ICEHOUSE. With another engine the game starts offline
 - 🧩 Online with a mod, such as the Center Ice mod, when the server allows it. You only meet players with the same mod, version and gameplay setting. New, only tried a little
@@ -80,7 +80,7 @@ More in [QUICKSTART](QUICKSTART.md).
 - **Mod packages can change any file beside the game**, programs too. Only install ones from people you trust.
 - This is an early version, tried on few PCs.
 - ICEHOUSE's build and shadPS4 can be added, but NHL 24 has not been tried with them from this launcher.
-- The European version (CUSA37934) is untested.
+- The European version (CUSA37934) is untested, and the Center Ice mod does not go into it: the mod is made for the US version (CUSA37933).
 
 ## 🔧 Build it yourself
 

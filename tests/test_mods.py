@@ -117,6 +117,21 @@ def made(tmp_path, monkeypatch):
     return m
 
 
+def test_a_package_for_the_other_edition_is_refused_at_once(made, tmp_path, monkeypatch):
+    us = "NHL24PC V3.2 with NHL 24 1.00 (CUSA37933) and the 1.60 update"
+    said = mods.wrong_edition("CUSA37934", us, "Center Ice mod")
+    assert "made for the US edition of NHL 24 (CUSA37933)" in said and "European edition (CUSA37934)" in said
+    assert not any(mods.wrong_edition(*a, "x") for a in (("CUSA37933", us), ("CUSA37934", "NHL 24 1.60"), ("CUSA37934", "CUSA37933 or CUSA37934"), (None, us), ("CUSA37934", None)))
+    path = package(str(tmp_path / "us.cimspkg"), made.stock, made.one, Requires=us)
+    monkeypatch.setattr(mods, "installed", lambda game: {"id": "CUSA37934"})
+    with pytest.raises(mods.Problem, match="Nothing was changed"):
+        made.go(path)
+    assert tree(made.root) == made.stock
+    monkeypatch.setattr(mods, "installed", lambda game: {"id": "CUSA37933"})
+    made.go(path)
+    assert mods.inside(made.root)["whole"]
+
+
 def test_other_files_are_refused_in_plain_words(made, tmp_path):
     whole = open(made.p1, "rb").read()
     for data, word in ((b"\x7fCNT" + b"\0" * 40, "PS4"), (b"PK\3\4" + b"a" * 40, "zip"), (b"\0" * 40, "isn't a mod package"), (b"", "isn't a mod package"),

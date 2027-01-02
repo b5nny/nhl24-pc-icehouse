@@ -24,7 +24,8 @@ import zlib
 
 from . import config
 from .download import Cancelled
-from .install import Problem
+from . import TITLE_IDS
+from .install import Problem, installed
 
 EXT, MAGIC = ".cimspkg", b"CIMSPKG1"
 BACKUP = os.path.join("user", "cims_mod_backup")
@@ -653,10 +654,23 @@ def _write(root, blob, f, stop, count):
         _sync(out)
 
 
+def wrong_edition(title, requires, name):
+    """Why a package that is made for another edition of the game can't go in, or None. Both editions hold the same pictures and models,
+    but not at the same places in the big files, and a package is made of places."""
+    made_for = re.findall(r"CUSA\d{5}", requires or "")
+    if title not in TITLE_IDS or not made_for or title in made_for:
+        return None
+    words = {"US": "US", "EU": "European"}
+    return (f"{name} is made for the {words.get(TITLE_IDS.get(made_for[0]), 'other')} edition of NHL 24 ({made_for[0]}), and your game is the "
+            f"{words[TITLE_IDS[title]]} edition ({title}). The same things are at other places in its files, so the mod can't go in.")
+
+
 def install(root, path, take_rosters_out, say, stop):
     """Put a package in, in place of the one that is in now. `take_rosters_out` undoes ICEHOUSE's roster changes: a package is made
     for the game's own files. When it doesn't fit, or anything goes wrong, the game's files are put back."""
     m, old = read(path), _state(root)
+    if no := wrong_edition((installed(os.path.join(root, "game")) or {}).get("id"), m.get("Requires"), m.get("Name") or "This mod"):
+        raise Problem(f"{no} Nothing was changed.")
     before = {e["Path"].replace("/", "\\").lower() for e in (old or {}).get("Entries") or []}
     rosters, files, done = rosters_in(root), m["Files"], []
     if rosters or old:                                     # first what can be told without losing them

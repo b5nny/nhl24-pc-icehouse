@@ -1,5 +1,7 @@
 import zipfile
 
+import pytest
+
 from icehouse import online, ready, report
 
 GOOD = "a" * 64
@@ -55,6 +57,33 @@ def test_warnings_do_not_stop_a_match():
 def test_no_mod_and_no_server_address_in_the_result():
     r = ready.check(facts(mod=None, gameplay=""))
     assert r["ready"] and "no mod" in r["code"] and "192." not in str(r)
+
+
+CI = {"name": "Center Ice mod", "version": "2026.12.22"}
+
+
+@pytest.mark.parametrize("mods, mod, more, kind, starts, words", [
+    ([CI], None, {}, "none", True, "without it"),
+    ([CI], {**CI, "version": "2026.9.30", "gameplay": GOOD}, {}, "older", False, "2026.12.22"),
+    ([CI], {**CI, "version": "2027.1.5", "gameplay": GOOD}, {}, "newer", False, "2026.12.22"),
+    ([CI], {"name": "Retro", "version": "1", "gameplay": ""}, {}, "other", False, "Center Ice 2026.12.22"),
+    ([], {**CI, "gameplay": GOOD}, {}, "closed", False, "takes no mods"),
+    ([CI], {**CI, "gameplay": ""}, {"switch": False}, "off", True, "switched them off"),
+    ([CI], {**CI, "gameplay": ""}, {}, "broken", True, "Put Center Ice in again"),
+    ([{**CI, "gameplay": OTHER}], {**CI, "gameplay": GOOD}, {}, "changed", True, "bbbbbbbb"),
+])
+def test_what_is_said_about_a_mod_that_does_not_match(mods, mod, more, kind, starts, words):
+    r = ready.unlike({"open": True, "mods": mods}, mod, **more)
+    assert (r["kind"], r["starts"]) == (kind, starts) and words in r["text"]
+
+
+def test_nothing_is_said_when_the_mod_matches():
+    good = {**CI, "gameplay": GOOD}
+    assert ready.unlike({"mods": [CI]}, good) is None and ready.unlike({"mods": [{**CI, "gameplay": GOOD}]}, good) is None
+    assert ready.unlike(None, None) is None and ready.unlike({"mods": []}, None) is None
+    assert ready.unlike({"mods": [CI]}, {**CI, "gameplay": ""}, brings=False) is None               # a mod without gameplay values
+    r = ready.check(facts(mod=None, gameplay="", news={"open": True, "text": "", "mods": [CI]}))
+    assert r["ready"] and [i["text"] for i in r["items"] if i["level"] == "warn" and i["title"] == "Game files"][0].startswith("You're playing without Center Ice")
 
 
 def test_server_gameplay_code_is_read_only_when_it_is_a_hash(monkeypatch):
