@@ -97,7 +97,7 @@ python packaging\zip_online.py <kit folder> build\icehouse-online.zip
 
 ## 🙏 Credits
 
-- **ICEHOUSE**, the modding team: rosters, lines and ratings
+- **ICEHOUSE**, the modding team: the Center Ice mod, rosters, lines and ratings
 - **[MatusRiedl](https://github.com/MatusRiedl)** and **Puck Peak**: the launcher
 - **Iksperial**: maker of Puck Peak and [Faceoff](https://github.com/MatusRiedl/nhl27-pc-faceoff)
 - **[B5nny](https://github.com/B5nny)**, of the ICEHOUSE team: multiplayer
