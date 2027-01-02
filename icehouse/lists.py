@@ -242,3 +242,61 @@ class List:
         put(h[8] + len(named), struct.pack(f">{len(tree)}i", *tree))
         put(start, b"".join(blocks))
         return bytes(out)
+
+
+class Contents:
+    """The first item of a group says what the others are: for each a checksum, its size when unpacked and a name or id. A size of the
+    whole (big-endian), then little-endian numbers: a mark, how many items, files, resources and pieces, where the names and the rest are."""
+    MARK = 0x9D798ED6
+
+    def __init__(self, data):
+        self.data = data = bytearray(data)
+        try:
+            size, = struct.unpack_from(">I", data)
+            mark, count, files, resources, pieces, names, rest, more = struct.unpack_from("<8I", data, 4)
+            sums = 36
+            one = sums + 20 * count
+            two = one + 8 * files
+            kinds = two + 8 * resources
+            facts = kinds + 4 * resources
+            ids = facts + 16 * resources
+            three = ids + 8 * resources
+            if (mark != self.MARK or size + 4 != len(data) or count != files + resources + pieces
+                    or pieces and three + 24 * pieces != 4 + min(names, rest)):
+                raise Unknown("not a contents list")
+            # for each item: who it is, what may differ between the editions, what may not. All as (from, size) in the data
+            self.items = []
+            for i in range(count):
+                total = (sums + 20 * i, 20)
+                if i < files + resources:
+                    at = one + 8 * i
+                    begin = 4 + names + struct.unpack_from("<I", data, at)[0]
+                    who, change, keep = (begin, data.index(0, begin) - begin), [total, (at + 4, 4)], []
+                    if i >= files:
+                        k = i - files
+                        change, keep = [*change, (facts + 16 * k, 16)], [(kinds + 4 * k, 4), (ids + 8 * k, 8)]
+                else:
+                    at = three + 24 * (i - files - resources)
+                    who, change, keep = (at, 16), [total, (at + 16, 8)], []
+                self.items.append((who, change, keep))
+        except (struct.error, ValueError) as e:
+            raise Unknown("not a contents list") from e
+
+    def __len__(self):
+        return len(self.items)
+
+    def _get(self, place):
+        return bytes(self.data[place[0]:place[0] + place[1]])
+
+    def take(self, i, other, k):
+        """Item i is now item k of another group: what its contents say about it. False when the two are not the same thing."""
+        (who, change, keep), (who2, change2, keep2) = self.items[i], other.items[k]
+        if len(keep) != len(keep2) or len(change) != len(change2):
+            return False
+        if self._get(who) != other._get(who2):             # the mod lists the same data under another id
+            return self._get(change[0]) == other._get(change2[0])
+        if [self._get(x) for x in keep] != [other._get(x) for x in keep2]:
+            return False
+        for to, of in zip(change, change2):
+            self.data[to[0]:to[0] + to[1]] = other._get(of)
+        return True

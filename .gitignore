@@ -39,3 +39,7 @@ __pycache__/
 /helper/**/bin/
 /helper/**/obj/
 /release/
+
+# What fits a mod to another edition of the game: added when a launcher is built
+/icehouse/editions/*.json
+/icehouse/editions/*.xz

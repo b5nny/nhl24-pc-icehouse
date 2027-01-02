@@ -4,6 +4,7 @@ import importlib.util
 import json
 import os
 import random
+import struct
 import threading
 
 import pytest
@@ -49,6 +50,23 @@ def game(seed, content, title, more=None):
             f += x + rnd.randbytes(rnd.randrange(0, 60))
         files[toc] = listing({g: [where[x] for x in v] for g, v in groups.items()}, {g: where[x] for g, x in loose.items()}, 4 if toc == BASE else 7)
     return {**{k: bytes(v) for k, v in files.items()}, "game/eboot.bin": b"\0" * 16, "game/sce_sys/param.sfo": sfo(title), **(more or {})}
+
+
+def contents(things, about=b"about the pieces", mod=False):
+    """The first item of a group: files, resources and pieces as (kind, name or id, data). mod: with the names last, as the mod's tools write it."""
+    kinds = [[x for x in things if x[0] == k] for k in "erc"]
+    names, at = b"", []
+    for _, name, _ in kinds[0] + kinds[1]:
+        at.append(len(names))
+        names += name + b"\0"
+    sums = b"".join(hashlib.sha1(x[2]).digest() for v in kinds for x in v)
+    rows = b"".join(struct.pack("<II", o, 2 * len(x[2])) for o, x in zip(at, kinds[0] + kinds[1]))
+    rows += b"type" * len(kinds[1]) + b"".join(hashlib.md5(x[2]).digest() for x in kinds[1]) + b"".join(hashlib.sha1(x[1]).digest()[:8] for x in kinds[1])
+    rows += b"".join(x[1] + struct.pack("<II", 0, 3 * len(x[2])) for x in kinds[2])
+    here = 32 + len(sums) + len(rows)
+    places = (here + len(about), here) if mod else (here, here + len(names))
+    body = struct.pack("<8I", lists.Contents.MARK, len(things), *map(len, kinds), *places, len(about)) + sums + rows + (about + names if mod else names + about)
+    return struct.pack(">I", len(body)) + body
 
 
 def holds(files):
@@ -180,6 +198,77 @@ def test_an_item_with_other_data_is_found_before_anything_is_written(made, eu, t
     with pytest.raises(mods.Problem, match="hold other data than in the US edition"):
         go(root, made.two)
     assert tree(root) == other
+
+
+REAL = "gen4b/real/arena"
+
+
+@pytest.mark.parametrize("form", ("one", "two"))
+def test_items_that_are_not_the_same_in_europe_stay_as_the_game_has_them(tmp_path, monkeypatch, form):
+    monkeypatch.setattr(mods, "SPARE", 0)
+    rnd = random.Random(9)
+    data = lambda n: rnd.randbytes(n)
+    item = [("e", b"arena/one", data(700)), ("e", b"arena/two", data(6000)), ("r", b"arena/mesh", data(5000)), ("c", b"i" * 16, data(8000)), ("c", b"j" * 16, data(900))]
+    theirs = list(item)
+    theirs[1], theirs[2] = ("e", b"arena/two", data(6100)), ("r", b"arena/mesh", data(5000))
+    ours = list(item)
+    ours[0], ours[3] = ("e", b"arena/one", data(650)), ("c", b"i" * 16, item[2][2][1000:5000] + data(100))        # the piece copies from what is another in Europe
+    ours[4] = ("c", b"k" * 16, item[2][2])                                                    # and this one is the same as it is in the US edition
+    group = lambda v, **more: [contents(v, **more), *(x[2] for x in v)]
+    plain = {f"gen4b/content/group_{i}": [data(400) for _ in range(3)] for i in range(9)}
+    update = ({f"gen4b/sfx/group_{i}": [data(400)] for i in range(5)}, {data(16): data(300)})
+    of = lambda real: {BASE: ({**plain, REAL: group(real), REAL + "_same": group(item[:1])}, {data(16): data(4000)}), UPDATE: update}
+    us_content, eu_content = of(item), of(theirs)
+    eu_content[BASE] = eu_content[BASE][0], us_content[BASE][1]
+    us, other = game(11, us_content, "CUSA37933"), game(12, eu_content, "CUSA37934")
+    mod, one = {k: bytearray(v) for k, v in us.items()}, lists.List(us[BASE])
+
+    def behind(data):
+        f = mod[lists.cas(PLACES[BASE][0]).replace("\\", "/")]
+        f += data
+        return PLACES[BASE][0], len(f) - len(data), len(data)
+    own = one.groups[REAL]
+    copy = [item[1], item[2], ("c", b"n" * 16, data(300))]                                    # a new group, with the game's own items in it
+    one.groups["gen4b/real/new"] = [behind(contents(copy, mod=True)), own[2], own[3], behind(copy[2][2])]
+    one.groups[REAL] = [behind(contents(ours, mod=True)), behind(ours[0][2]), own[2], own[3], behind(ours[3][2]), own[3]]
+    mod[BASE] = one.write()
+    mod = {k: bytes(v) for k, v in mod.items()}
+    write(str(tmp_path / "us"), us)
+    first = package(str(tmp_path / "one.cimspkg"), us, mod, Requires=US)
+    second = slim(first, str(tmp_path / "us"), str(tmp_path / "two.cimspkg"))
+    tables = tmp_path / "editions"
+    tables.mkdir()
+    monkeypatch.setattr(edition, "TABLES", str(tables))
+    (tables / "CUSA37934.json").write_text(json.dumps({k.replace("/", "\\"): [len(v), hashlib.sha256(v).hexdigest()] for k, v in other.items() if k.endswith((".cas", ".toc"))}))
+    spec = importlib.util.spec_from_file_location("edition_table", os.path.join(os.path.dirname(HERE), "packaging", "edition_table.py"))
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    tool.main(first, second, str(tmp_path / "us"), str(tables / "Test mod 1.xz"), str(tables / "CUSA37934.json"))
+    root = str(tmp_path / "eu")
+    write(root, other)
+    go(root, first if form == "one" else second)
+    got = holds(without_backup(root))
+    mixed = [ours[0], theirs[1], theirs[2], ours[3], ours[4]]
+    want = {**plain, REAL: group(mixed, mod=True), REAL + "_same": group(item[:1]), "gen4b/real/new": group([theirs[1], theirs[2], copy[2]], mod=True)}
+    assert got[BASE] == (want, us_content[BASE][1]) and got[UPDATE] == update and mods.inside(root)["whole"]
+    mods.remove(root, None, quiet)
+    assert tree(root) == other
+    if form == "two":                                      # without the second file it is refused before anything is written
+        os.remove(tables / "Test mod 1 CUSA37934.xz")
+        with pytest.raises(mods.Problem, match="hold other data.*Nothing was changed"):
+            go(root, second)
+        assert tree(root) == other
+
+
+def test_a_contents_list_is_read_in_both_forms_and_nothing_else():
+    a = [("e", b"x", b"1"), ("r", b"y", b"2"), ("c", b"z" * 16, b"3")]
+    for mod in (False, True):
+        new, other = lists.Contents(contents(a, mod=mod)), lists.Contents(contents([("e", b"x", b"11"), ("r", b"q", b"22"), a[2]]))
+        assert new.take(0, other, 0) and not new.take(1, other, 1) and new.take(2, other, 2) and not new.take(1, other, 0)
+        assert bytes(new.data) == contents([("e", b"x", b"11"), *a[1:]], mod=mod)
+    for wrong in (b"", b"no" * 50, contents(a)[:-1]):
+        with pytest.raises(lists.Unknown):
+            lists.Contents(wrong)
 
 
 def test_stopped_or_broken_halfway_everything_is_put_back(made, eu, monkeypatch):

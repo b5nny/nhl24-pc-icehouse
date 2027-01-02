@@ -710,7 +710,7 @@ def _install_fitted(root, path, m, title, old, take_rosters_out, say, stop):
         remove(root, None, say)
         done.append(f"{old.get('Name')} {old.get('Version')} was taken out.")
     try:
-        plan = edition.Plan(root, path, m, table, edition.known(title), say, stop)
+        plan = edition.Plan(root, path, m, table, edition.known(title), say, stop, title)
         room = need(plan.list)
         free = shutil.disk_usage(root).free
         if free < room + SPARE:
