@@ -80,7 +80,7 @@ More in [QUICKSTART](QUICKSTART.md).
 - **Mod packages can change any file beside the game**, programs too. Only install ones from people you trust.
 - This is an early version, tried on few PCs.
 - ICEHOUSE's build and shadPS4 can be added, but NHL 24 has not been tried with them from this launcher.
-- The European version (CUSA37934) is untested, and the Center Ice mod does not go into it: the mod is made for the US version (CUSA37933).
+- The European version (CUSA37934) is untested, and the Center Ice mod does not go into it yet: the mod is made for the US version (CUSA37933). The launcher has the part that fits it to the European one, but still needs the list of that version's own files.
 
 ## 🔧 Build it yourself
 

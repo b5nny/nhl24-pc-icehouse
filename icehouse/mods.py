@@ -654,23 +654,26 @@ def _write(root, blob, f, stop, count):
         _sync(out)
 
 
-def wrong_edition(title, requires, name):
+def wrong_edition(title, requires, name, version=None):
     """Why a package that is made for another edition of the game can't go in, or None. Both editions hold the same pictures and models,
-    but not at the same places in the big files, and a package is made of places."""
+    but not at the same places in the big files, and a package is made of places. With a version: None too when edition.py can fit it."""
+    from . import edition
     made_for = re.findall(r"CUSA\d{5}", requires or "")
-    if title not in TITLE_IDS or not made_for or title in made_for:
+    if title not in TITLE_IDS or not made_for or title in made_for or version is not None and edition.can(title, name, version):
         return None
     words = {"US": "US", "EU": "European"}
-    return (f"{name} is made for the {words.get(TITLE_IDS.get(made_for[0]), 'other')} edition of NHL 24 ({made_for[0]}), and your game is the "
+    return (f"{' '.join(filter(None, (name, version)))} is made for the {words.get(TITLE_IDS.get(made_for[0]), 'other')} edition of NHL 24 ({made_for[0]}), and your game is the "
             f"{words[TITLE_IDS[title]]} edition ({title}). The same things are at other places in its files, so the mod can't go in.")
 
 
 def install(root, path, take_rosters_out, say, stop):
     """Put a package in, in place of the one that is in now. `take_rosters_out` undoes ICEHOUSE's roster changes: a package is made
     for the game's own files. When it doesn't fit, or anything goes wrong, the game's files are put back."""
-    m, old = read(path), _state(root)
-    if no := wrong_edition((installed(os.path.join(root, "game")) or {}).get("id"), m.get("Requires"), m.get("Name") or "This mod"):
+    m, old, title = read(path), _state(root), (installed(os.path.join(root, "game")) or {}).get("id")
+    if no := wrong_edition(title, m.get("Requires"), m.get("Name") or "This mod", m.get("Version")):
         raise Problem(f"{no} Nothing was changed.")
+    if wrong_edition(title, m.get("Requires"), ""):
+        return _install_fitted(root, path, m, title, old, take_rosters_out, say, stop)
     before = {e["Path"].replace("/", "\\").lower() for e in (old or {}).get("Entries") or []}
     rosters, files, done = rosters_in(root), m["Files"], []
     if rosters or old:                                     # first what can be told without losing them
@@ -696,6 +699,28 @@ def install(root, path, take_rosters_out, say, stop):
     _put_in(root, path, m, odd, say, stop)
 
 
+def _install_fitted(root, path, m, title, old, take_rosters_out, say, stop):
+    """Put in a package that is made for another edition of the game (edition.py). Nothing is written before all of it is worked out."""
+    from . import edition
+    table, done = edition.table(m), []
+    if rosters_in(root):
+        take_rosters_out()
+        done.append("Your ICEHOUSE roster changes were taken out.")
+    if old:
+        remove(root, None, say)
+        done.append(f"{old.get('Name')} {old.get('Version')} was taken out.")
+    try:
+        plan = edition.Plan(root, path, m, table, edition.known(title), say, stop)
+        room = need(plan.list)
+        free = shutil.disk_usage(root).free
+        if free < room + SPARE:
+            raise Problem(f"Not enough space on the drive: the package needs {_gb(room + SPARE)}, {_gb(free)} are free.")
+    except Problem as e:
+        raise Problem(" ".join([str(e), *done])) from e
+    _forget_rosters(root)
+    _put_in(root, path, plan.list, {}, say, stop, plan.reader)
+
+
 def _size(path):
     try:
         return os.path.getsize(path)
@@ -707,13 +732,21 @@ def _gb(n):
     return f"{n / 1024 ** 3:.1f} GB"
 
 
-def _put_in(root, path, m, odd, say, stop):
+def _right(path, f, count, stop):
+    """This file is as the package says. A file that edition.py fitted is checked in its parts: the game's own data, and what came to it."""
+    if "Parts" not in f:
+        return _hash(path, seen=count, stop=stop) == f["ModSha256"].upper()
+    return os.path.getsize(path) == f["ModSize"] and all(_hash(path, "sha256", at, n, count, stop) == sha.upper() for at, n, sha in f["Parts"])
+
+
+def _put_in(root, path, m, odd, say, stop, reader=None):
     files, state = m["Files"], {"Name": m.get("Name") or "Mod", "Version": m.get("Version") or "", "Status": "installing", "Entries": []}
     os.makedirs(os.path.join(root, BACKUP), exist_ok=True)
     config.write_json(_state_file(root), state)
     try:
         count = _Count(say, f"Putting {state['Name']} in your game", sum(n for f in files for _, n in f.get("Ranges") or []))
         with open(path, "rb") as package, open(os.path.join(root, BACKUP, "data.bin"), "w+b") as kept, \
+                contextlib.closing(reader(state["Entries"], kept)) if reader else \
                 contextlib.closing(_Slim(root, path, m, state["Entries"], kept)) if m["Format"] == 2 else contextlib.nullcontext() as slim:
             for f in files:
                 if stop.is_set():
@@ -750,8 +783,8 @@ def _put_in(root, path, m, odd, say, stop):
                 _write(root, slim or _Blob(package, f["BlobOffset"], f["BlobLength"]), f, stop, count)
         there = [f for f in files if f["Action"] != "delete"]
         count = _Count(say, "Reading every file back", sum(f["ModSize"] for f in there))
-        found = _each([(f["Path"], lambda p=os.path.join(root, _relative(f["Path"])): _hash(p, seen=count, stop=stop)) for f in there], stop)
-        bad = [f["Path"] for f in there if found[f["Path"]] != f["ModSha256"].upper()]
+        right = _each([(f["Path"], lambda f=f: _right(os.path.join(root, _relative(f["Path"])), f, count, stop)) for f in there], stop)
+        bad = [f["Path"] for f in there if not right[f["Path"]]]
         if bad:
             raise Problem(f"{len(bad)} files were not right when they were read back, such as {bad[0]}. The package may be damaged: download it again.")
         config.write_json(_state_file(root), {**state, "Status": "installed"})

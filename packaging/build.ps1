@@ -32,7 +32,7 @@ if (Test-Path $mods) { $more += @('--add-data', "$mods;.") }
 # The switches for Ones Now and World of CHEL (icehouse/chel.py), when they are there
 $chel = Join-Path $root 'build\chel-patches.xml'
 if (Test-Path $chel) { $more += @('--add-data', "$chel;.") }
-& $py -m PyInstaller @more --noconfirm --clean --onefile --noconsole --name 'NHL 24 Icehouse' --icon "$root\packaging\icon.ico" --add-data "$web;icehouse\web" `
+& $py -m PyInstaller @more --noconfirm --clean --onefile --noconsole --name 'NHL 24 Icehouse' --icon "$root\packaging\icon.ico" --add-data "$web;icehouse\web" --add-data "$root\icehouse\editions;icehouse\editions" `
     --add-data "$root\build\helper.zip;." --add-data "$root\build\helper.zip.sha256;." --add-data "$($engine[0].FullName);." --add-data "$root\THIRD-PARTY.txt;." --version-file "$root\build\version.txt" `
     --paths $root --distpath $Dist --workpath (Join-Path $env:TEMP 'icehouse-pyinstaller') --specpath build --log-level WARN packaging\icehouse_main.py
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed" }

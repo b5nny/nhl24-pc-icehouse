@@ -880,14 +880,19 @@ class Api:
                        or now and now["whole"] and now["name"] == online["name"] and not feed.newer(online, now)):
             online = None                                  # it is here already
         return {"in": now and {k: now[k] for k in ("name", "version", "whole")}, "gameplay": bool(gameplay.of(root)), "ask": self._mod_question(now, new, online, prefs),
-                "no": self._mod_no(online or new),
+                "no": self._mod_no(online or new), "fitted": self._mod_fitted(online or new),
                 "online": online and {**{k: online[k] for k in ("name", "version", "size", "need", "notes")}, "here": feed.waiting(self._mod_folder(), online)}, "new": new and
                 {**{k: new[k] for k in ("name", "version", "size", "files", "need", "notes", "zip")}, "file": os.path.basename(new["file"]),
                  "same": bool(now and now["whole"] and (now["name"], now["version"]) == (new["name"], new["version"]))}}
 
     def _mod_no(self, package):
         """Why this package is not for the player's edition of the game, or None."""
-        return package and mods.wrong_edition((install.installed(self._game_dir()) or {}).get("id"), package.get("requires"), f"{package['name']} {package['version']}".strip())
+        return package and mods.wrong_edition((install.installed(self._game_dir()) or {}).get("id"), package.get("requires"), package["name"], package["version"])
+
+    def _mod_fitted(self, package):
+        """This package is for another edition of the game, and ICEHOUSE can fit it to the player's."""
+        title = (install.installed(self._game_dir()) or {}).get("id")
+        return bool(package and mods.wrong_edition(title, package.get("requires"), "") and not self._mod_no(package))
 
     def _mod_question(self, now, new, online, prefs):
         """What the pop-up asks: a package that is newer than the one in the game, or the first one. Once for each start, and never
