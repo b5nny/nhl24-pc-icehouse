@@ -14,7 +14,7 @@ import webbrowser
 import zipfile
 import zlib
 
-from . import __version__, account, archive, chel, config, controls, crosscrease, dlss5, download, engines, feed, gameplay, gfxprofile, home, install, launch, mods, nvidia, online, pc, pings, pro, ready, report, roster, saves, served, update, xlsx
+from . import __version__, account, archive, chel, config, controls, crosscrease, dlss5, download, engines, feed, gameplay, gfxprofile, home, install, launch, mods, nvidia, online, pc, pings, pro, ready, report, roster, saves, served, shadercache, update, xlsx
 
 RUNNING = "NHL 24 is running. Close it first."
 BUSY = "Something is still being installed."
@@ -269,7 +269,7 @@ class Api:
                                            "one": online.one_play(self._root, engine), "now": self._signed if mine else None},
             "friends": {"on": self._friends_open(), "id": crosscrease.there(crosscrease.identity_file()), "shown": self._shown(prefs), "tell": bool(prefs["cc_online"] and not prefs["cc_told"])},
             "chel": {"on": {name: bool(prefs[name]) for name in chel.there(self._root, online.local(self._root))}, "fits": bool(engines.patch_file(engine)), "out": self._chel_out},
-            "mod": self._mod_state(have, engine, prefs), "pro_size": self._pro_size(),
+            "mod": self._mod_state(have, engine, prefs), "pro_size": self._pro_size(), "shader_cache": self._shader_cache(engine),
             "tools": self._tools_state(have), "pc": {**self._pc, "free": pc.free_gb(game)}}
 
     def _runs(self, prefs):
@@ -278,6 +278,27 @@ class Api:
         if out and not out[0]["log"] and os.path.isfile(os.path.join(logs, launch.LOG)) and not self._game.mine():
             out[0]["log"] = launch.LOG
         return out
+
+    def _shader_cache(self, engine):
+        """The engine's shader cache for the Graphics tab; None for an engine without a user folder of its own."""
+        if not engine["installed"] or not engines.beside(engine):
+            return None
+        user, text = engines.user_dir(engine), None
+        log = os.path.join(user, "log", "shad_log.txt")
+        if not self._running() and os.path.isfile(log):
+            with open(log, encoding="utf-8", errors="replace") as f:
+                text = f.read()
+        return shadercache.summary(user, text, bool(self._running()))
+
+    @_answer
+    def shader_clear(self):
+        """Clear and rebuild: the cache folders are put aside (kept as .old until the new ones work). Saves and settings stay."""
+        self._free()
+        engine = engines.chosen(self._root)
+        if not engines.beside(engine):
+            raise ValueError("This engine keeps its files elsewhere. Clear its shader cache in the engine itself.")
+        if not shadercache.clear(engines.user_dir(engine)):
+            raise ValueError("There is no shader cache to clear yet.")
 
     @staticmethod
     def _priority(prefs):
@@ -1249,6 +1270,8 @@ class Api:
             finally:
                 launch.remember(self._root, seconds, code, self._played)
                 engine = engines.chosen(self._root)
+                if not code and engine["name"] == self._played and engines.beside(engine):
+                    shadercache.settle(engines.user_dir(engine))        # a rebuilt cache that loaded fine: the old one can go
                 if engine["name"] == self._played and engines.beside(engine):
                     launch.clean(os.path.join(engines.user_dir(engine), "log", "shad_log.txt"))         # the engine's own copy of the log
         finally:

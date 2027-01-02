@@ -6,6 +6,7 @@ What changed in each version, for players.
 
 ## 0.1.3 (not released yet)
 
+- Shaders, not tried in the game yet: the Graphics tab shows the engine's shader cache (pipelines, shaders, size, when it was filled, what the last start loaded and how much it still had to compile) and says in plain words when the engine reset it. Clear and rebuild puts the cache aside, keeps the old one until the new one has worked once, and never touches saves or settings.
 - Ready to test?, not tried in the game yet: a button on the Multiplayer tab that checks your game files, engine, player name and the server before you press Play, and says in plain words why two players would not be paired (a mod of the same version with another gameplay file, roster edits, a closed server). Play asks the same when the server names the gameplay file it expects.
 - The report now also holds the graphics driver, the engine's and launcher's file codes, what the server said about mods, and the Ready to test result. The server's address is taken out of it, and the launcher shows the file when it is made. Nothing is sent by itself.
 - Play online, not tried in the game yet: when your mod isn't the one the server uses, the launcher says so before the game starts. That is playing without Center Ice, an older or newer version, gameplay changes switched off, or a damaged gameplay file. One button fixes it, another plays anyway. Before, the game kept searching and never said why.

@@ -230,6 +230,14 @@ addEventListener('message', (e) => {
   if (e.data.icehouse === 'status') { toolStatus = e.data.status || { text: '' }; if (S) top(); }
 });
 const discords = () => [['puckpeak', 'gg.puckpeak.com', 'Puck Peak'], ['icehouse', 'discord.gg/CjRw5SpDd2', 'Ice House']].map(([id, at, name]) => `<button data-link="${id}" title="${at}"><svg aria-hidden="true"><use href="#discord"/></svg>${name} Discord</button>`).join('');
+const shaderCard = () => {
+  const c = S.shader_cache; if (!c) return '';
+  const dis = lock(), n = (x) => x.toLocaleString(), last = c.last;
+  const rows = c.pipelines ? kv('In the cache', `${n(c.pipelines)} pipelines, ${n(c.shaders)} shaders, ${esc(c.text)}`) + kv('Last filled', esc(new Date(c.newest * 1000).toLocaleString())) : '<p class="pp">Nothing is saved yet. The cache fills while you play, and the next start loads it.</p>';
+  const lastRows = last ? kv('Last start loaded', last.loaded == null ? 'nothing' : `${n(last.loaded)} pipelines`) + kv('Compiled while playing', `${n(last.compiled_pipelines)} pipelines, ${n(last.compiled_shaders)} shaders`) : '';
+  const why = c.why ? `<p class="pp warn">${esc(c.why)}</p>` : '', kept = c.backup_bytes ? `<p class="pp">The old cache is kept until the new one has worked once.</p>` : '';
+  return card('Shaders', S.running ? 'Close NHL 24 to change these' : '', `<div style="padding:0 20px 14px">${rows}${lastRows}${why}${kept}</div>` + set('Clear and rebuild', 'For a broken cache or after a graphics driver update. Your saves and settings stay. The game rebuilds the cache while you play, so the next matches can stutter more', act('shader_clear', 'Clear and rebuild', 'btn s', dis || !c.pipelines)));
+};
 const P = {
   play,
   roster: () => `<div class="page">${closed('Roster')}</div>`, lines: () => `<div class="page">${closed('Lines')}</div>`, ratings: () => `<div class="page">${closed('Ratings')}</div>`,
@@ -249,6 +257,7 @@ const P = {
       <div class="grp">Picture</div>${e.nvidia && e.nvidia.dlss ? set('Upscaling', upscaleHint(s, e.nvidia), seg('upscale', [['off', 'Off'], ['fsr', 'FSR'], ['dlss', 'DLSS']], s.upscale, dis)) : sw('fsr', 'FSR upscaling', "The game's 1080p picture, scaled up to a larger window")}${e.nvidia && e.nvidia.frames ? set('Frame generation', framesHint(s, e.nvidia), seg('frames', [[0, 'Off'], [1, '2x'], [2, '3x'], [3, '4x']].slice(0, e.nvidia.frames + 1), s.frames, dis)) : ''}${e.nvidia && e.nvidia.dlss ? nvidiaFiles(e.nvidia, dis) + dlss5(s, e.nvidia, dis) : ''}${set('Sharpening', s.fsr ? 'Shows in a window larger than 1080p' : 'Needs FSR', `<div class="row"><input type="range" id="sharpen" min="0" max="100" step="5" value="${s.sharpen}" style="--f:${s.sharpen}%" aria-label="Sharpening"${dis || !s.fsr ? ' disabled' : ''}><b style="width:42px;text-align:right">${s.sharpen}%</b></div>`)}${sw('smooth', 'Smooth menus', 'Menus and cutscenes above 30 fps')}${set('Frame rate limit', 'Tried at 120: the game keeps its normal speed', seg('cap', CAPS.includes(s.cap) ? CAPS.map((n) => [n, String(n)]) : [...CAPS, s.cap].sort((a, b) => a - b).map((n) => [n, String(n)]), s.cap, dis))}${sw('fps', 'Show the frame rate', 'In the corner while you play')}${sw('pro', 'PS4 Pro mode', 'The sharper picture of a PS4 Pro. Heavier on the graphics card')}${s.pro ? set('PS4 Pro picture', 'The size the game draws in', `<div class="seg" role="group">${['1080p', '1440p', '4K'].map((n) => `<button data-prosize="${n}" aria-pressed="${n === S.pro_size}" class="${n === S.pro_size ? 'on' : ''}"${dis ? ' disabled' : ''}>${n}</button>`).join('')}</div>`) : ''}${sw('shaders', 'Keep shaders between runs', 'Less stutter after the first game')}</div></section>
       <div class="col">${card('This PC', '', `<div style="padding:0 20px 14px">${pcRows()}${kv('Screen', `${Math.round(screen.width * devicePixelRatio / 2) * 2} × ${Math.round(screen.height * devicePixelRatio / 2) * 2}`)}${kv('Engine', esc(e.name))}</div>`)}
       ${card('Recommended for your card', '', set('Settings that suit your card', 'Window size, upscaler and sharpening by your card and its memory. An estimate, not tried on every card. Frame cap, PS4 Pro mode and game memory stay as they are, and you can change everything after.', act('gfx_recommend', 'Show', 'btn s', dis)))}
+      ${shaderCard()}
       ${e.lacks.includes('stable') ? '' : card('If something is wrong', '', pref('stable', 'Stable mode', 'Waits for the graphics card; a little slower, fewer rare crashes') + (e.lacks.includes('diag') ? '' : pref('diag', 'More details in the log', 'For a report. Turn it off again: it slows the game')))}</div></div>`;
   },
   multi() {
@@ -368,13 +377,14 @@ async function call(name, ...args) {
   await refresh(true);
   return r || {};
 }
-const DONE = { backup_now: 'Your saves are backed up', reset_keys: 'The keys are back to the defaults', check_engine: 'Checked', mod_check: 'Checked', restore: 'The save is back', copy_saves: 'The saves are copied', set_rosters_aside: 'The game uses its own roster again. Your custom one is in the newest backup.' };
+const DONE = { shader_clear_now: 'The shader cache is put aside. The game rebuilds it on the next start', backup_now: 'Your saves are backed up', reset_keys: 'The keys are back to the defaults', check_engine: 'Checked', mod_check: 'Checked', restore: 'The save is back', copy_saves: 'The saves are copied', set_rosters_aside: 'The game uses its own roster again. Your custom one is in the newest backup.' };
 async function doAct(name, value) {
   if (name === 'restore') return restoreBox();
   if (name === 'runs') return runsBox();
   if (name === 'log') return logBox(value);
   if (name === 'ready_check') return readyBox();
   if (name === 'gfx_recommend') return gfxBox();
+  if (name === 'shader_clear') return shaderBox();
   if (name === 'mod_install' || name === 'mod_remove') return modBox(name);
   const r = await (name === 'open' ? call('open', value) : call(name));
   if (!r.error && DONE[name]) say(DONE[name]);
@@ -387,6 +397,9 @@ function box(title, body, buttons, close = true) {
   $('#modal').hidden = false; $('#modal').querySelector('button').focus();
 }
 function closeBox() { $('#modal').hidden = true; $('#modal').innerHTML = ''; if (back?.isConnected) back.focus(); }
+function shaderBox() {
+  box('Clear and rebuild the shaders?', '<p>The saved shaders are put aside, and the game builds new ones while you play. Your saves and settings are not touched. The old cache stays on disk until the new one has worked once, so you can go back by asking for help.</p><p>The first matches can stutter more than usual.</p>', '<button class="btn main" data-shaderclear>Clear and rebuild</button>');
+}
 function restoreBox() {
   const dis = held();
   box('Restore a save', S.backups.length ? `<p>These saves replace the ones you have now. Yours are backed up first, so you can go back.</p><div class="scroll">${S.backups.map((n) => set(esc(when(n)), '', `<button class="btn s" data-restore="${esc(n)}"${dis ? ' disabled' : ''}>Restore</button>`)).join('')}</div>`
@@ -520,3 +533,5 @@ for (const kind of ['mouseover', 'focusin']) addEventListener(kind, (e) => { con
 const begin = () => { refresh(true); setInterval(() => refresh().then(() => { look(); liveLook(); F.poll(); A.poll(); }).catch(() => {}), 1000); };
 if (window.pywebview?.api?.state) begin(); else addEventListener('pywebviewready', begin, { once: true });
 }
+
+addEventListener('click', async (e) => { if (!e.target.closest('[data-shaderclear]')) return; const r = await call('shader_clear'); closeBox(); if (!r.error) say(DONE.shader_clear_now); });
