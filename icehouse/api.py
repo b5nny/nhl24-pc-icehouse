@@ -637,7 +637,7 @@ class Api:
                 self._fix = ("put" if here else "get", one)
                 name = ready.short_name(one["name"])
                 label = f"{'Put' if here else 'Download'} {name} {one['version']}{' in' if here else ''}"
-                text.append("It is on this PC already." if here else f"It is a download of {one['size'] / 1024 ** 3:.1f} GB.")
+                text.append(f"{name} is on this PC already." if here else f"{name} is a download of {one['size'] / 1024 ** 3:.1f} GB.")
                 if mods.rosters_in(root):
                     text.append("Your ICEHOUSE roster changes come off when it goes in.")
         return {"kind": now["kind"], "title": now["title"], "text": " ".join(text), "fix": label, "anyway": "Play anyway" if now["starts"] else "Play offline"}
