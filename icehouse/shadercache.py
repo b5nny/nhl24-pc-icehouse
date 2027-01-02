@@ -173,6 +173,23 @@ DONE = re.compile(r"PREPARE: done, (\d+) of (\d+) pipelines built in ([\d.]+) s"
 EMPTY = "PREPARE: done, the cache was empty"
 
 
+OPTION = b"NHLPORT_PREPARE_SHADERS"
+_asked = {}                                 # exe -> (its size and time, the answer)
+
+
+def can_prepare(exe):
+    """The engine knows the option. One that doesn't would just open the game, so its file is asked first."""
+    try:
+        now = os.stat(exe)
+        mark = now.st_size, now.st_mtime_ns
+        if _asked.get(exe, (None,))[0] != mark:
+            with open(exe, "rb") as f:
+                _asked[exe] = mark, OPTION in f.read()
+        return _asked[exe][1]
+    except OSError:
+        return False
+
+
 def read_prepare(lines, say):
     """Follow the engine's output of a prepare run. say(done, total) moves the bar. Returns what it found:
     {"built": n, "total": n, "seconds": s} when it finished, {"empty": True} for an empty cache, None when the engine

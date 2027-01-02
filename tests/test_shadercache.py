@@ -90,3 +90,11 @@ def test_prepare_output_is_followed_to_the_end():
 def test_prepare_of_an_empty_cache_and_of_an_engine_without_the_option():
     assert s.read_prepare(iter(["PREPARE: done, the cache was empty or made for another card, nothing to build"]), lambda *a: None) == {"empty": True}
     assert s.read_prepare(iter(["Vulkan PipelineCacheEnabled: true", "game running"]), lambda *a: None) is None
+
+
+def test_an_engine_without_the_option_is_never_started_for_it(tmp_path):
+    exe = tmp_path / "nhl24.exe"
+    exe.write_bytes(b"MZ the old engine")
+    assert not s.can_prepare(str(exe)) and not s.can_prepare(str(tmp_path / "none.exe"))
+    exe.write_bytes(b"MZ the new engine NHLPORT_PREPARE_SHADERS ")
+    assert s.can_prepare(str(exe))

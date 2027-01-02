@@ -289,7 +289,7 @@ class Api:
         if not self._running() and os.path.isfile(log):
             with open(log, encoding="utf-8", errors="replace") as f:
                 text = f.read()
-        return shadercache.summary(user, text, bool(self._running()))
+        return {**shadercache.summary(user, text, bool(self._running())), "can_prepare": shadercache.can_prepare(engine["exe"])}
 
     @_answer
     def shader_prepare(self):
@@ -298,6 +298,8 @@ class Api:
         engine = engines.chosen(self._root)
         if not engines.beside(engine) or not engine["installed"]:
             raise ValueError("This engine can't prepare shaders from here.")
+        if not shadercache.can_prepare(engine["exe"]):
+            raise ValueError("This engine can't prepare shaders yet. It comes with a later engine.")
         if not (self._shader_cache(engine) or {}).get("pipelines"):
             raise ValueError("There are no saved shaders to prepare yet. Play once first.")
         text = "Preparing the shaders"
@@ -332,7 +334,7 @@ class Api:
         if self._cancel.is_set():
             raise download.Cancelled()
         if found is None:
-            raise ValueError("This engine can't prepare shaders yet. Update the game engine on the About tab.")
+            raise ValueError("This engine stopped before the shaders were ready. Your cache is as it was.")
         self._prepared = found
 
     @_answer
