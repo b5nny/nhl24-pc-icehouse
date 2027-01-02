@@ -101,6 +101,9 @@ python packaging\zip_online.py <kit folder> build\icehouse-online.zip
 - **Puck Peak**: the launcher
 - **[B5nny](https://github.com/B5nny)**: multiplayer
 - **[HajDEO](https://github.com/HajDEO/nhl24pc)**: nhl24pc, the game engine, built on **[shadPS4](https://github.com/shadps4-emu/shadPS4)**
+- **[shutoutmexican30](https://github.com/shutoutmexican30)**: mod packages on the Updates and Mods tabs, and PS4 Pro mode
+- **[CrossCrease](https://github.com/CrossCrease)**, by wololo-wololo: CrossCrease ID and CrossCreaseNet
+- **The testers** who played the online matches and sent their reports
 
 Other games: [NHL Legacy](https://github.com/MatusRiedl/nhl-legacy-pc-online-blueline) · [NHL 19](https://github.com/MatusRiedl/nhl19-pc-online-overtime) · [NHL 27](https://github.com/MatusRiedl/nhl27-pc-faceoff)
 
