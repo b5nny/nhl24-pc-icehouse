@@ -78,3 +78,15 @@ def test_clear_never_touches_saves_or_settings(tmp_path):
         open(p, "w").write("keep")
     s.clear(user)
     assert open(os.path.join(user, "config.json")).read() == "keep" and os.path.isfile(os.path.join(user, "savedata", "a.bin"))
+
+
+def test_prepare_output_is_followed_to_the_end():
+    seen = []
+    lines = ["noise", "PREPARE: start 50 pipelines", "PREPARE: 25/50", "PREPARE: 50/50", "PREPARE: done, 48 of 50 pipelines built in 12.5 s", "later"]
+    assert s.read_prepare(iter(lines), lambda d, t: seen.append((d, t))) == {"built": 48, "total": 50, "seconds": 12.5}
+    assert seen == [(25, 50), (50, 50)]
+
+
+def test_prepare_of_an_empty_cache_and_of_an_engine_without_the_option():
+    assert s.read_prepare(iter(["PREPARE: done, the cache was empty or made for another card, nothing to build"]), lambda *a: None) == {"empty": True}
+    assert s.read_prepare(iter(["Vulkan PipelineCacheEnabled: true", "game running"]), lambda *a: None) is None

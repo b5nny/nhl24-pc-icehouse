@@ -95,6 +95,7 @@ class Api:
         self._job = None                 # {"kind", "text", "done", "total"} while one runs
         self._cancel = threading.Event()
         self._process = None             # nhl24pc unpacking a PKG
+        self._prepared = None            # what the last Prepare shaders found
         self._problem = None             # why the last job stopped
         self._own = None                 # our own newest release
         self._asked = False              # the page has drawn
@@ -269,7 +270,7 @@ class Api:
                                            "one": online.one_play(self._root, engine), "now": self._signed if mine else None},
             "friends": {"on": self._friends_open(), "id": crosscrease.there(crosscrease.identity_file()), "shown": self._shown(prefs), "tell": bool(prefs["cc_online"] and not prefs["cc_told"])},
             "chel": {"on": {name: bool(prefs[name]) for name in chel.there(self._root, online.local(self._root))}, "fits": bool(engines.patch_file(engine)), "out": self._chel_out},
-            "mod": self._mod_state(have, engine, prefs), "pro_size": self._pro_size(), "shader_cache": self._shader_cache(engine),
+            "mod": self._mod_state(have, engine, prefs), "pro_size": self._pro_size(), "shader_cache": self._shader_cache(engine), "shader_prepared": self._prepared,
             "tools": self._tools_state(have), "pc": {**self._pc, "free": pc.free_gb(game)}}
 
     def _runs(self, prefs):
@@ -289,6 +290,50 @@ class Api:
             with open(log, encoding="utf-8", errors="replace") as f:
                 text = f.read()
         return shadercache.summary(user, text, bool(self._running()))
+
+    @_answer
+    def shader_prepare(self):
+        """Prepare: the engine builds every saved pipeline and leaves before the game starts (NHLPORT_PREPARE_SHADERS)."""
+        self._free()
+        engine = engines.chosen(self._root)
+        if not engines.beside(engine) or not engine["installed"]:
+            raise ValueError("This engine can't prepare shaders from here.")
+        if not (self._shader_cache(engine) or {}).get("pipelines"):
+            raise ValueError("There are no saved shaders to prepare yet. Play once first.")
+        text = "Preparing the shaders"
+        return self._start_job("engine", text, lambda: self._prepare_shaders(engine, text))
+
+    def _prepare_shaders(self, engine, text):
+        env = {**engines.environment(engine, config.load(self._root)), "NHLPORT_PREPARE_SHADERS": "1"}
+        self._say(text, 0, 0)
+        process = subprocess.Popen(engines.command(engine, self._eboot()), cwd=os.path.dirname(engine["exe"]), stdin=subprocess.DEVNULL,
+                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, creationflags=launch.NO_WINDOW,
+                                   text=True, errors="replace")
+        self._process = process
+        found = None
+
+        def watch():
+            nonlocal found
+            found = shadercache.read_prepare(process.stdout, lambda done, total: self._say(text, done, total))
+            if found is not None and process.poll() is None:
+                try:
+                    process.wait(20)
+                except subprocess.TimeoutExpired:
+                    pass
+        watcher = threading.Thread(target=watch, daemon=True)
+        watcher.start()
+        while watcher.is_alive():
+            if self._cancel.is_set():
+                break
+            watcher.join(0.5)
+        if process.poll() is None:
+            process.kill()                   # an engine without the option has started the game: stop it
+        process.wait()
+        if self._cancel.is_set():
+            raise download.Cancelled()
+        if found is None:
+            raise ValueError("This engine can't prepare shaders yet. Update the game engine on the About tab.")
+        self._prepared = found
 
     @_answer
     def shader_clear(self):

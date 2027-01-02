@@ -235,8 +235,9 @@ const shaderCard = () => {
   const dis = lock(), n = (x) => x.toLocaleString(), last = c.last;
   const rows = c.pipelines ? kv('In the cache', `${n(c.pipelines)} pipelines, ${n(c.shaders)} shaders, ${esc(c.text)}`) + kv('Last filled', esc(new Date(c.newest * 1000).toLocaleString())) : '<p class="pp">Nothing is saved yet. The cache fills while you play, and the next start loads it.</p>';
   const lastRows = last ? kv('Last start loaded', last.loaded == null ? 'nothing' : `${n(last.loaded)} pipelines`) + kv('Compiled while playing', `${n(last.compiled_pipelines)} pipelines, ${n(last.compiled_shaders)} shaders`) : '';
+  const prep = S.shader_prepared, done = prep ? (prep.empty ? 'Nothing to prepare: the cache was empty or made for another card.' : `Done: ${n(prep.built)} of ${n(prep.total)} pipelines built in ${prep.seconds.toFixed(0)} s.`) : '';
   const why = c.why ? `<p class="pp warn">${esc(c.why)}</p>` : '', kept = c.backup_bytes ? `<p class="pp">The old cache is kept until the new one has worked once.</p>` : '';
-  return card('Shaders', S.running ? 'Close NHL 24 to change these' : '', `<div style="padding:0 20px 14px">${rows}${lastRows}${why}${kept}</div>` + set('Clear and rebuild', 'For a broken cache or after a graphics driver update. Your saves and settings stay. The game rebuilds the cache while you play, so the next matches can stutter more', act('shader_clear', 'Clear and rebuild', 'btn s', dis || !c.pipelines)));
+  return card('Shaders', S.running ? 'Close NHL 24 to change these' : '', `<div style="padding:0 20px 14px">${rows}${lastRows}${why}${kept}</div>` + set('Prepare shaders', `Builds every saved shader now, with a progress bar, so the game starts without doing it. The game does not open. Not tried in the game yet.${done ? ' ' + esc(done) : ''}`, act('shader_prepare', 'Prepare', 'btn main', dis || !c.pipelines)) + set('Clear and rebuild', 'For a broken cache or after a graphics driver update. Your saves and settings stay. The game rebuilds the cache while you play, so the next matches can stutter more', act('shader_clear', 'Clear and rebuild', 'btn s', dis || !c.pipelines)));
 };
 const P = {
   play,
@@ -377,7 +378,7 @@ async function call(name, ...args) {
   await refresh(true);
   return r || {};
 }
-const DONE = { shader_clear_now: 'The shader cache is put aside. The game rebuilds it on the next start', backup_now: 'Your saves are backed up', reset_keys: 'The keys are back to the defaults', check_engine: 'Checked', mod_check: 'Checked', restore: 'The save is back', copy_saves: 'The saves are copied', set_rosters_aside: 'The game uses its own roster again. Your custom one is in the newest backup.' };
+const DONE = { shader_prepare: 'The shaders are prepared', shader_clear_now: 'The shader cache is put aside. The game rebuilds it on the next start', backup_now: 'Your saves are backed up', reset_keys: 'The keys are back to the defaults', check_engine: 'Checked', mod_check: 'Checked', restore: 'The save is back', copy_saves: 'The saves are copied', set_rosters_aside: 'The game uses its own roster again. Your custom one is in the newest backup.' };
 async function doAct(name, value) {
   if (name === 'restore') return restoreBox();
   if (name === 'runs') return runsBox();

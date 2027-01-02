@@ -166,3 +166,24 @@ def summary(user, log_text=None, running=False):
             "bytes": sum(c["bytes"] for c in live), "backup_bytes": sum(c["bytes"] for c in caches if c["backup"]),
             "newest": max([c["newest"] for c in live] or [0]), "last": last, "why": why(last, caches),
             "text": size_text(sum(c["bytes"] for c in live))}
+
+
+PROGRESS = re.compile(r"PREPARE: (\d+)/(\d+)")
+DONE = re.compile(r"PREPARE: done, (\d+) of (\d+) pipelines built in ([\d.]+) s")
+EMPTY = "PREPARE: done, the cache was empty"
+
+
+def read_prepare(lines, say):
+    """Follow the engine's output of a prepare run. say(done, total) moves the bar. Returns what it found:
+    {"built": n, "total": n, "seconds": s} when it finished, {"empty": True} for an empty cache, None when the engine
+    never said PREPARE (an engine without the option just starts the game: the caller must stop it)."""
+    for line in lines:
+        m = PROGRESS.search(line)
+        if m:
+            say(int(m.group(1)), int(m.group(2)))
+        m = DONE.search(line)
+        if m:
+            return {"built": int(m.group(1)), "total": int(m.group(2)), "seconds": float(m.group(3))}
+        if EMPTY in line:
+            return {"empty": True}
+    return None
