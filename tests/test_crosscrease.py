@@ -199,5 +199,5 @@ def test_the_servers_authority_may_be_old_but_has_to_be_the_right_one(monkeypatc
     monkeypatch.setattr(crosscrease.urllib.request, "HTTPSHandler", Caught)
     assert crosscrease.post("https://192.0.2.1:10443/", {}, ca=AUTHORITY)[0] == 503 and crosscrease.post(crosscrease.ID_SERVICE, {})[0] == 503
     ours, theirs = seen
-    assert ours.verify_flags & crosscrease.NO_CHECK_TIME and ours.verify_mode == ssl.CERT_REQUIRED and len(ours.get_ca_certs()) == 1
-    assert not theirs.verify_flags & crosscrease.NO_CHECK_TIME and theirs.verify_mode == ssl.CERT_REQUIRED and theirs.check_hostname       # CrossCrease: as Windows does it
+    assert ours.verify_flags & crosscrease.NO_CHECK_TIME and ours.verify_mode == ssl.CERT_REQUIRED and len(ours.get_ca_certs()) == 1 and ours.sslsocket_class is crosscrease._InDate
+    assert not theirs.verify_flags & crosscrease.NO_CHECK_TIME and theirs.verify_mode == ssl.CERT_REQUIRED and theirs.check_hostname and theirs.sslsocket_class is ssl.SSLSocket       # CrossCrease: as Windows does it

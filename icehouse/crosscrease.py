@@ -27,6 +27,15 @@ def identity_file():
     return Path(folder or Path.home() / "AppData" / "Roaming") / "CrossCrease" / "crosscrease-id.json"
 
 
+class _InDate(ssl.SSLSocket):
+    """NO_CHECK_TIME leaves out the dates of every certificate. Those of the server's own are looked at here, before anything is sent."""
+    def do_handshake(self, *args, **kwargs):
+        super().do_handshake(*args, **kwargs)
+        own = self.getpeercert()
+        if not own or not ssl.cert_time_to_seconds(own["notBefore"]) <= time.time() <= ssl.cert_time_to_seconds(own["notAfter"]):
+            raise ssl.SSLCertVerificationError("the server's certificate is out of date")
+
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
@@ -38,7 +47,8 @@ def post(url, body, token=None, ca=None, most=65536):
     if ca:                              # it signs nothing but Ice House servers, and those have no name of their own: they are an address
         context.check_hostname = False
         context.verify_flags &= ~getattr(ssl, "VERIFY_X509_STRICT", 0)
-        context.verify_flags |= NO_CHECK_TIME       # the game wants this authority as EA made it, and its dates ended in 2020. The signature still counts
+        context.verify_flags |= NO_CHECK_TIME       # the game wants this authority as EA made it, and its dates ended in 2020. The signature still
+        context.sslsocket_class = _InDate           # counts, and so do the dates of the server's own certificate
     opener = urllib.request.build_opener(
         urllib.request.ProxyHandler({}), _NoRedirect(),
         urllib.request.HTTPSHandler(context=context))
