@@ -97,12 +97,13 @@ python packaging\zip_online.py <kit folder> build\icehouse-online.zip
 
 ## 🙏 Credits
 
-- **ICEHOUSE**: rosters, lines and ratings
-- **Puck Peak**: the launcher
-- **[B5nny](https://github.com/B5nny)**: multiplayer
+- **ICEHOUSE**, the modding team: rosters, lines and ratings
+- **[MatusRiedl](https://github.com/MatusRiedl)** and **Puck Peak**: the launcher
+- **Iksperial**: maker of Puck Peak and [Faceoff](https://github.com/MatusRiedl/nhl27-pc-faceoff)
+- **[B5nny](https://github.com/B5nny)**, of the ICEHOUSE team: multiplayer
 - **[HajDEO](https://github.com/HajDEO/nhl24pc)**: nhl24pc, the game engine, built on **[shadPS4](https://github.com/shadps4-emu/shadPS4)**
 - **[shutoutmexican30](https://github.com/shutoutmexican30)**: mod packages on the Updates and Mods tabs, and PS4 Pro mode
-- **[CrossCrease](https://github.com/CrossCrease)**, by wololo-wololo: CrossCrease ID and CrossCreaseNet
+- **[CrossCrease](https://github.com/CrossCrease)**, by BustaCarl: CrossCrease ID and CrossCreaseNet
 - **The testers** who played the online matches and sent their reports
 
 Other games: [NHL Legacy](https://github.com/MatusRiedl/nhl-legacy-pc-online-blueline) · [NHL 19](https://github.com/MatusRiedl/nhl19-pc-online-overtime) · [NHL 27](https://github.com/MatusRiedl/nhl27-pc-faceoff)
